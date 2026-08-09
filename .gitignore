@@ -1,0 +1,14 @@
+# Node
+backend-node/node_modules/
+
+# Environment variables (contains passwords - never commit)
+backend-node/.env
+face-service-python/.env
+
+# Python
+face-service-python/venv/
+__pycache__/
+*.pyc
+
+# OS files
+.DS_Store
