@@ -64,6 +64,9 @@ main { width:min(91%, 1230px); margin:auto; padding-bottom:56px }
 .topline { min-height:74px; font-size:13px; color:var(--secondary); border-bottom:1px solid var(--line) }
 #section-name { font-weight:600; color:var(--ink) }
 .heading { margin:32px 0 22px; flex-wrap:wrap }
+.course-title { min-width:0 }
+#today-slot { color:var(--secondary); font-size:13px; margin-top:8px; overflow-wrap:anywhere }
+#today-slot:hover { color:var(--accent); text-decoration:underline }
 h1,h2 { letter-spacing:-.04em; line-height:1.22; overflow-wrap:anywhere; font-weight:650 }
 h1 { font-size:clamp(29px, 2.6vw, 38px) }
 h2 { font-size:23px }

@@ -86,6 +86,9 @@ async function run() {
     await page.getByLabel('Subject name').fill('Operating Systems');
     await button('Create subject').click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    const slot = { action: 'save', subjectId: 2, weekday_no: 3, starts: '09:45', ends: '11:00', room: '' };
+    assert.equal((await page.request.post(url + '/timetable', { data: slot })).status(), 409);
+    assert.equal((await page.request.post(url + '/timetable', { data: { ...slot, starts: '10:00' } })).status(), 200);
     await button('Add student').click();
     await page.getByLabel('Full name').fill('Test Student');
     await page.getByLabel('Roll number', { exact: true }).fill('T-01');
@@ -144,6 +147,10 @@ async function run() {
     const file = await downloading;
     const pdf = require('node:fs').readFileSync(await file.path());
     assert.equal((await require('pdf-lib').PDFDocument.load(pdf)).getPageCount(), 1);
+    // Assignment changes take effect without issuing a new session.
+    await db.execute('UPDATE subjects SET teacher_id = NULL WHERE id = 1');
+    assert.equal((await page.request.get(url + '/register?subjectId=1')).status(), 403);
+    assert.equal((await page.request.get(url + '/students')).status(), 403);
     await button('Sign out').click();
     await db.execute(`INSERT INTO accounts (username, role, password_hash, student_id)
       SELECT 'student', 'student', ?, id FROM students WHERE roll_no = 'T-01'`, [await hashPassword(password)]);
@@ -153,6 +160,11 @@ async function run() {
       assert.equal((await page.request.get(url + path)).status(), 403);
     }
     assert.equal((await page.request.post(url + '/class-status', { data: {} })).status(), 403);
+    const readOnlyPlan = await (await page.request.get(url + '/timetable')).json();
+    assert.equal(readOnlyPlan.teachers.length, 0);
+    assert.equal(readOnlyPlan.slots.length, 2);
+    assert.equal((await page.request.post(url + '/timetable', { data: {} })).status(), 403);
+    assert.equal((await page.request.post(url + '/corrections', { data: {} })).status(), 403);
     const result = await page.request.get(url + '/report?month=' + schoolClock()().date.slice(0, 7) + '&studentId=2');
     assert.equal((await result.json()).rows.length, 1);
     await button('Sign out').click();
@@ -222,6 +234,7 @@ async function checkPreview(browser, errors) {
   });
   await page.goto('http://preview.test/');
   await page.locator('#rows tr').first().waitFor();
+  assert.match(await page.locator('#today-slot').innerText(), /B-204/);
   await page.getByText('Close class', { exact: true }).click();
   await page.locator('#confirm-class').click();
   await page.getByText('Reopen class').waitFor();
@@ -294,6 +307,8 @@ async function checkCorrections(page, url, db) {
     present: false, revision: 0, reason: 'Duplicate attendance identified' };
   assert.equal(await change({ ...body, studentId: 2 }), 404);
   assert.equal(await change(body), 200);
+  const reopen = await page.request.post(url + '/class-status', { data: { subjectId: 1, date, closed: false } });
+  assert.equal(reopen.status(), 409);
   const report = await read('/report?subjectId=1&month=' + date.slice(0, 7));
   assert.equal(report.rows[0].present, 0);
   assert.equal((await read('/register?subjectId=1')).rows[0].status, 'absent');

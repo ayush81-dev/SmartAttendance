@@ -89,7 +89,9 @@ function getRegister(course) {
     const mark = lessons.find(row => row.student === person.id && row.date === sampleDate);
     return { ...person, status: mark?.present ? 'present' : 'pending', time: mark?.time, revision: mark?.revision };
   });
-  return { date: sampleDate, rows, recent, closed };
+  const slot = slots.find(s => s.subject_id === course && s.weekday_no === 3);
+  const meeting = slot && { ...slot, teacher: samplePlan().courses.find(s => s.id === course).teacher };
+  return { date: sampleDate, rows, recent, closed, meeting };
 }
 
 async function request(path, body) {

@@ -133,7 +133,12 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
       ${latest}
       WHERE d.closed_by IS NULL OR m.student_id IS NOT NULL
       ORDER BY s.roll_no, s.id`, [date, course, date, course]);
-    res.json({ date, rows, closed: !!rows[0]?.closed, recent: await recentClasses(db, course, date) });
+    const [[meeting]] = await db.execute(`
+      SELECT LEFT(t.starts,5) AS starts, LEFT(t.ends,5) AS ends, t.room, a.username AS teacher
+      FROM timetable t JOIN subjects s ON s.id = t.subject_id
+      LEFT JOIN accounts a ON a.id = s.teacher_id
+      WHERE t.subject_id = ? AND t.weekday_no = WEEKDAY(?) + 1`, [course, date]);
+    res.json({ date, rows, meeting, closed: !!rows[0]?.closed, recent: await recentClasses(db, course, date) });
   });
 
   app.get('/attendance', async (req, res) => res.json(await history(db, await subject(req.query.subjectId))));

@@ -3,7 +3,6 @@ import { filterRecords, csv } from './records.mjs';
 import { setupCheckIn } from './check-in.js';
 import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { showReport } from './reports.js';
-
 import { showPlan, reviewMark } from './planning.js';
 
 const views = {
@@ -57,6 +56,12 @@ function navigate() {
 }
 
 function updateSummary() {
+  const meeting = register.meeting;
+  if (meeting) {
+    const details = [meeting.starts + ' – ' + meeting.ends, meeting.room, meeting.teacher];
+    el('today-slot').replaceChildren(icon('date'), details.filter(Boolean).join(' · '));
+    el('today-slot').hidden = false;
+  }
   const total = records.length;
   const present = records.filter(r => r.positive).length;
   const percent = total ? Math.round(100 * present / total) : 0;
@@ -94,7 +99,7 @@ function tableHead() {
 async function load() {
   const current = ++sequence;
   el('error').hidden = true;
-  for (const id of ['finish', 'scan', 'summary']) el(id).hidden = true;
+  for (const id of ['finish', 'scan', 'summary', 'today-slot']) el(id).hidden = true;
   el('refresh').disabled = el('export').disabled = el('pdf').disabled = true;
   el('rows').replaceChildren();
   el('filters').replaceChildren();
@@ -262,7 +267,7 @@ el('finish').onclick = () => {
   const body = { subjectId: subject.value, date: register.date, total, present, closed: !register.closed };
   el('class-title').textContent = (body.closed ? 'Close ' : 'Reopen ') + courseName() + '?';
   el('class-note').textContent = body.closed
-    ? `${present} present, ${total - present} absent. This class will count towards monthly attendance. You can reopen it today.`
+    ? `${present} present, ${total - present} absent. This class will count towards monthly attendance. You can reopen it today until the first correction.`
     : 'Check-ins will resume. Close this class again to include it in reports.';
   el('confirm-class').onclick = async () => {
     el('confirm-class').disabled = true;
