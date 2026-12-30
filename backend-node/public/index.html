@@ -12,6 +12,11 @@
 <body>
   <header hidden>
     <a class="brand" href="#today"><img src="mark.svg" alt="" width="30" height="30">SmartAttendance</a>
+    <div id="cohort-picker">
+      <select id="cohort" aria-label="Current class"></select>
+      <button id="rename-class" hidden aria-label="Edit class details" title="Edit class details">Edit</button>
+      <button id="new-class" hidden aria-label="New class" title="New class"><svg><use href="icons.svg#plus"/></svg></button>
+    </div>
     <nav id="navigation" aria-label="Workspace">
       <a href="#today"><svg><use href="icons.svg#book"/></svg>Daily register</a>
       <a href="#students"><svg><use href="icons.svg#people"/></svg>Students</a>

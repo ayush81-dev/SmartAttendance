@@ -3,7 +3,7 @@ import { filterRecords, csv } from './records.mjs';
 import { setupCheckIn } from './check-in.js';
 import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { showReport } from './reports.js';
-import { showPlan, reviewMark } from './planning.js';
+import { showPlan, reviewMark, edit, field, input, pick } from './planning.js';
 
 const views = {
   timetable: { title: 'Timetable', path: '/timetable' },
@@ -14,6 +14,7 @@ const views = {
 };
 const pageSize = 10;
 const subject = el('subject');
+const cohort = el('cohort');
 const checkIn = setupCheckIn(load);
 let view, profile, personal, admin, register, records = [], filtered = [], page = 0, sequence = 0, status = '';
 const courseName = () => subject.selectedOptions[0]?.text || '';
@@ -110,7 +111,7 @@ async function load() {
   el('schedule').replaceChildren();
   try {
     if (view === 'timetable') {
-      const plan = await request('/timetable');
+      const plan = await request('/timetable?cohortId=' + cohort.value);
       if (current === sequence) showPlan(plan, profile, load);
       return;
     }
@@ -122,12 +123,13 @@ async function load() {
       return;
     }
     const params = new URLSearchParams();
+    if (view === 'students') params.set('cohortId', cohort.value);
     if (!personal && view !== 'students') params.set('subjectId', subject.value);
     if (view === 'reports') params.set('month', el('month').value);
     const data = await request(views[view].path + (params.size ? '?' + params : ''));
     if (current !== sequence) return;
     if (view === 'reports') {
-      showReport(data, personal, personal ? profile.name + ' / ' + profile.roll_no : courseName());
+      showReport(data, personal, personal ? profile.name + ' / ' + profile.roll_no : courseName() + ' / ' + cohort.selectedOptions[0].text);
       return;
     }
     register = view === 'today' ? data : null;
@@ -317,7 +319,8 @@ el('course-form').onsubmit = async event => {
   if (submit.disabled) return;
   submit.disabled = true;
   try {
-    const result = await request('/subjects', Object.fromEntries(new FormData(form)));
+    const result = await request('/subjects', { ...Object.fromEntries(new FormData(form)), cohortId: cohort.value });
+    profile.subjects.push({ ...result, cohort_id: Number(cohort.value) });
     subject.add(new Option(result.name, result.id));
     subject.value = result.id;
     courseDialog.close();
@@ -335,6 +338,48 @@ function setDate(date) {
   el('today').textContent = formatDate(date, true);
 }
 
+function className(c) {
+  return c.department + ' · Sem ' + c.semester + ' · ' + c.section;
+}
+
+function setCourses() {
+  const choices = profile.subjects.filter(s => s.cohort_id === Number(cohort.value));
+  subject.replaceChildren(...choices.map(row => new Option(row.name, row.id)));
+  const last = sessionStorage.getItem('subject');
+  if (choices.some(row => String(row.id) === last)) subject.value = last;
+  showSubjects();
+}
+
+cohort.onchange = () => {
+  sessionStorage.setItem('cohort', cohort.value);
+  setCourses();
+  navigate();
+};
+
+function editClass(current) {
+  const department = input('text', current?.department || '', 60);
+  const section = input('text', current?.section || '', 20);
+  department.required = section.required = true;
+  const semester = pick(Array.from({ length: 16 }, (_, i) => [i + 1, i + 1]), current?.semester);
+  let saved;
+  edit({
+    title: current ? 'Edit class details' : 'New class',
+    context: current ? 'Renaming this class keeps its roster and records.' : 'Start a separate roster with a General subject.',
+    fields: [field('Department', department), field('Semester', semester), field('Section', section)],
+    submit: current ? 'Save details' : 'Create class',
+    save: async () => {
+      saved = await request('/cohorts', { id: current?.id, department: department.value,
+        semester: Number(semester.value), section: section.value });
+    },
+    reload: () => {
+      sessionStorage.setItem('cohort', String(saved.id));
+      return start();
+    }
+  });
+}
+el('new-class').onclick = () => editClass();
+el('rename-class').onclick = () => editClass(profile.cohorts.find(c => c.id === Number(cohort.value)));
+
 async function start() {
   try {
     profile = await request('/session');
@@ -344,7 +389,12 @@ async function start() {
     el('staff').textContent = name;
     el('initial').textContent = name.slice(0, 1).toUpperCase();
     el('role').textContent = personal ? profile.roll_no : admin ? 'Administrator' : 'Teacher';
-    el('new-subject').hidden = !admin;
+    el('new-class').hidden = el('rename-class').hidden = el('new-subject').hidden = !admin;
+    cohort.replaceChildren(...profile.cohorts.map(c => new Option(className(c), c.id)));
+    const lastClass = sessionStorage.getItem('cohort');
+    if (profile.cohorts.some(c => String(c.id) === lastClass)) cohort.value = lastClass;
+    cohort.disabled = personal || profile.cohorts.length < 2;
+    el('cohort-picker').hidden = !profile.cohorts.length;
     el('courses').hidden = personal;
     if (personal) {
       const timetableLink = el('navigation').querySelector('a[href="#timetable"]');
@@ -352,10 +402,7 @@ async function start() {
       el('navigation').firstChild.href = '#reports';
       el('navigation').firstChild.prepend(icon('chart'));
     } else {
-      subject.replaceChildren(...profile.subjects.map(row => new Option(row.name, row.id)));
-      const last = sessionStorage.getItem('subject');
-      if (profile.subjects.some(row => String(row.id) === last)) subject.value = last;
-      showSubjects();
+      setCourses();
     }
     setDate(profile.date);
     el('month').max = el('month').value = profile.date.slice(0, 7);

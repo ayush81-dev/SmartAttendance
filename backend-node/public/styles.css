@@ -288,3 +288,12 @@ summary { cursor:pointer; color:var(--accent) }
   .history-date { font-size:11px; text-align:left }
   #register:has(#day:not([hidden])) td { padding-inline:3px }
 }
+
+#cohort-picker { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:3px }
+#cohort-picker button { background:none; padding:0 4px; height:32px; border:none; color:var(--accent); font-size:12px }
+#cohort { width:100%; font-size:12px; padding:0 4px; text-overflow:ellipsis; font-weight:600 }
+#cohort:disabled { opacity:1; color:var(--ink); appearance:none; padding-left:10px }
+@media (max-width:950px) {
+  #cohort-picker { grid-column:1/-1 }
+  #cohort { padding:0 10px }
+}

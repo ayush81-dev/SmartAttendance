@@ -55,7 +55,7 @@ test('a stale attendance count cannot close the class', async () => {
   const conn = {
     beginTransaction() {}, rollback() {}, release() {},
     execute: async sql => {
-      if (sql.includes('FROM subjects')) return [[{ id: 2 }]];
+      if (sql.includes('FROM subjects WHERE id = ? FOR UPDATE')) return [[{ id: 2 }]];
       if (sql.includes('FROM class_days')) return [[{ id: 8, closed_by: null }]];
       if (sql.includes('FROM students')) return [[{ id: 1, present: 1 }, { id: 2, present: 1 }]];
       assert.fail('Unexpected write before checking the register');
@@ -70,7 +70,7 @@ test('reclosing a class adds only the newly enrolled students to its roster', as
   const conn = {
     beginTransaction() {}, commit() { events.push('commit'); }, rollback() {}, release() {},
     execute: async (sql, args) => {
-      if (sql.includes('FROM subjects')) return [[{ id: 2 }]];
+      if (sql.includes('FROM subjects WHERE id = ? FOR UPDATE')) return [[{ id: 2 }]];
       if (sql.includes('FROM class_days')) return [[{ id: 8, closed_by: null }]];
       if (sql.includes('FROM students')) return [[{ id: 12, present: 1 }, { id: 15, present: 0 }]];
       if (sql.includes('FROM class_members')) return [[{ student_id: 12 }]];

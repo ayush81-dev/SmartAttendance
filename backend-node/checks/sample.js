@@ -1,12 +1,13 @@
 // Fictional records for the offline preview only. Nothing leaves the page.
 const sampleDate = '2026-12-30';
+const sampleClasses = [{ id: 1, department: 'CSE', semester: 5, section: 'A' }, { id: 2, department: 'ECE', semester: 3, section: 'B' }];
 const students = [
   'Aarav Singh', 'Aditi Rao', 'Ananya Patel', 'Dev Kapoor', 'Isha Roy', 'Kabir Shah',
   'Neha Joshi', 'Pranav Iyer', 'Riya Sharma', 'Rohan Das', 'Sara Mehta', 'Vihaan Kumar',
   'Nitya Verma', 'Arjun Sen', 'Sahil Nair', 'Tara Dutta'
-].map((name, i) => ({ id: i + 1, name, roll_no: 'CS-' + (201 + i), registered: i !== 6 }));
+].map((name, i) => ({ id: i + 1, cohort_id: 1, name, roll_no: 'CS-' + (201 + i), registered: i !== 6 }));
 const subjects = ['Operating Systems', 'Computer Networks', 'Database Systems']
-  .map((name, i) => ({ id: i + 1, name, teacher_id: i + 1 }));
+  .map((name, i) => ({ id: i + 1, cohort_id: 1, name, teacher_id: i + 1 }));
 const faculty = ['k.sharma', 's.iyer', 'r.das'].map((username, i) => ({ id: i + 1, username }));
 const slots = [[1,1],[1,2],[2,3],[3,1],[3,2],[3,3],[4,1],[4,3],[5,2]].map(([weekday_no, subject_id], i) => ({
   weekday_no, subject_id, id: i + 1, starts: ['09:00','11:00','14:00'][subject_id - 1],
@@ -14,11 +15,13 @@ const slots = [[1,1],[1,2],[2,3],[3,1],[3,2],[3,3],[4,1],[4,3],[5,2]].map(([week
 }));
 let nextSlot = slots.length + 1;
 const revisions = [];
-function samplePlan(body) {
+const sampleClass = id => subjects.find(s => s.id === id)?.cohort_id;
+const sampleRoster = course => students.filter(s => s.cohort_id === sampleClass(course));
+function samplePlan(body, group = 1) {
   if (!body) return {
-    courses: subjects.map(s => ({ ...s, teacher: faculty.find(t => t.id === s.teacher_id)?.username })),
+    courses: subjects.filter(s => s.cohort_id === group).map(s => ({ ...s, teacher: faculty.find(t => t.id === s.teacher_id)?.username })),
     teachers: faculty,
-    slots: [...slots].sort((a,b) => a.weekday_no - b.weekday_no || a.starts.localeCompare(b.starts))
+    slots: slots.filter(s => sampleClass(s.subject_id) === group).sort((a,b) => a.weekday_no - b.weekday_no || a.starts.localeCompare(b.starts))
   };
   if (body.action === 'assign') {
     subjects.find(s => s.id === body.subjectId).teacher_id = body.teacherId;
@@ -53,16 +56,20 @@ el('switch').onclick = () => {
   start();
 };
 
+subjects.push({ id: 4, name: 'Digital Electronics', cohort_id: 2, teacher_id: null });
+for (const [i, name] of ['Zoya Khan','Akhil Das','Harsh Jha','Ira Roy'].entries()) {
+  students.push({ id: students.length + 1, cohort_id: 2, name, roll_no: 'EC-' + (101 + i), registered: true });
+}
 for (const course of subjects) {
   const dates = [1, 3, 7, 9, 11, 14, 16, 18, 21, 23, 28, 29, 30];
   for (const day of dates) {
     const date = '2026-12-' + String(day).padStart(2, '0');
-    for (const person of students) {
+    for (const person of sampleRoster(course.id)) {
       const score = (person.id * 5 + day * 3 + course.id) % 13;
       const present = date === sampleDate
         ? person.registered && (person.id + course.id) % 4 !== 0
         : score >= (person.id === student.id && course.id === 1 ? 8 : (person.id + course.id) % 5);
-      const time = ['09', '11', '14'][course.id - 1] + ':' + String(2 + score).padStart(2, '0');
+      const time = ['09', '11', '14', '12'][course.id - 1] + ':' + String(2 + score).padStart(2, '0');
       historyRows.push({ student: person.id, course: course.id, date, present, time: present ? time : null });
     }
   }
@@ -74,12 +81,12 @@ function getReport(course, month) {
     (row.date !== sampleDate || closedRosters.has(row.course)))
     .map(row => ({ ...row, id: asStudent ? row.course : row.student }))
     .sort((a, b) => a.date.localeCompare(b.date));
-  return { labels: asStudent ? subjects : students, rows };
+  return { labels: asStudent ? subjects.filter(s => s.cohort_id === 1) : sampleRoster(course), rows };
 }
 
 function getRegister(course) {
   const closed = closedRosters.has(course);
-  const roster = closedRosters.get(course) || students;
+  const roster = closedRosters.get(course) || sampleRoster(course);
   const lessons = historyRows.filter(row => row.course === course);
   const dates = [...new Set(lessons.map(row => row.date))].filter(date => date < sampleDate);
   const recent = dates.slice(-5).map(date => ({
@@ -90,7 +97,7 @@ function getRegister(course) {
     return { ...person, status: mark?.present ? 'present' : 'pending', time: mark?.time, revision: mark?.revision };
   });
   const slot = slots.find(s => s.subject_id === course && s.weekday_no === 3);
-  const meeting = slot && { ...slot, teacher: samplePlan().courses.find(s => s.id === course).teacher };
+  const meeting = slot && { ...slot, teacher: samplePlan(null, sampleClass(course)).courses.find(s => s.id === course).teacher };
   return { date: sampleDate, rows, recent, closed, meeting };
 }
 
@@ -100,9 +107,19 @@ async function request(path, body) {
   const course = Number(body?.subjectId ?? params.get('subjectId'));
   switch (endpoint) {
     case '/session':
-      return asStudent ? { ...student, role: 'student', date: sampleDate }
-        : { username: 'A. Mehta', role: 'admin', subjects, date: sampleDate };
-    case '/timetable': return samplePlan(body);
+      return asStudent ? { ...student, role: 'student', date: sampleDate, cohorts: [sampleClasses[0]], subjects: subjects.filter(s => s.cohort_id === 1) }
+        : { username: 'A. Mehta', role: 'admin', subjects: [...subjects], cohorts: sampleClasses, date: sampleDate };
+    case '/timetable': return samplePlan(body, Number(params.get('cohortId') || 1));
+    case '/cohorts': {
+      const id = body.id || sampleClasses.length + 1;
+      const group = { ...body, id, department: body.department.trim(), section: body.section.trim().toUpperCase() };
+      if (!group.department || !group.section || sampleClasses.some(c => c.id !== id && className(c).toLowerCase() === className(group).toLowerCase())) {
+        throw new Error('Enter unique class details.');
+      }
+      sampleClasses[id - 1] = group;
+      if (!body.id) subjects.push({ id: subjects.length + 1, cohort_id: id, name: 'General', teacher_id: null });
+      return { id };
+    }
     case '/corrections': {
       if (!body) return revisions.filter(item => item.course === course &&
         item.student === Number(params.get('studentId')) && item.date === params.get('classId'));
@@ -116,7 +133,7 @@ async function request(path, body) {
     }
     case '/register': return getRegister(course);
     case '/report': return getReport(course, params.get('month'));
-    case '/students': return [...students].sort((a, b) => a.name.localeCompare(b.name));
+    case '/students': return students.filter(s => s.cohort_id === Number(params.get('cohortId'))).sort((a, b) => a.name.localeCompare(b.name));
     case '/attendance':
       return historyRows.filter(row => row.course === course &&
         (row.present || row.date !== sampleDate || closedRosters.has(course)))
@@ -125,8 +142,8 @@ async function request(path, body) {
         .sort((a, b) => b.date.localeCompare(a.date) || a.student - b.student);
     case '/class-status':
       if (body.closed) {
-        closedRosters.set(course, [...students]);
-        for (const person of students) {
+        closedRosters.set(course, sampleRoster(course));
+        for (const person of sampleRoster(course)) {
           if (!historyRows.some(r => r.student === person.id && r.course === course && r.date === sampleDate)) {
             historyRows.push({ student: person.id, course, date: sampleDate, present: false, time: null });
           }
@@ -135,10 +152,10 @@ async function request(path, body) {
       return;
     case '/subjects': {
       const name = body.name.trim();
-      if (!name || subjects.some(s => s.name.toLowerCase() === name.toLowerCase())) {
+      if (!name || subjects.some(s => s.cohort_id === Number(body.cohortId) && s.name.toLowerCase() === name.toLowerCase())) {
         throw new Error('Enter a unique subject name.');
       }
-      const result = { name, id: subjects.length + 1, teacher_id: null };
+      const result = { name, id: subjects.length + 1, cohort_id: Number(body.cohortId), teacher_id: null };
       subjects.push(result);
       return result;
     }
@@ -169,7 +186,7 @@ function setupCheckIn(refresh) {
       el('feedback').textContent = 'Enter a name and a unique roll number.';
       return;
     }
-    students.push({ id: students.length + 1, name, roll_no, registered: false });
+    students.push({ id: students.length + 1, cohort_id: Number(el('cohort').value), name, roll_no, registered: false });
     dialog.close();
     refresh();
   };

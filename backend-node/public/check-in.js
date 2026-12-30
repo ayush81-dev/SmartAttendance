@@ -236,7 +236,7 @@ export function setupCheckIn(refresh) {
     const current = session;
     save.disabled = true;
     try {
-      const result = await request('/add-student', Object.fromEntries(new FormData(form)));
+      const result = await request('/add-student', { ...Object.fromEntries(new FormData(form)), cohortId: el('cohort').value });
       refresh();
       if (current === session) faceCamera({ ...result, id: result.studentId });
     } catch (error) {
