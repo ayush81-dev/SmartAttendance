@@ -1,19 +1,36 @@
-require('dotenv').config();
-const mysql = require('mysql2');
+const mysql = require('mysql2/promise');
 
-const db = mysql.createConnection({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME
-});
+function connect(env) {
+  return mysql.createPool({
+    host: env.DB_HOST,
+    port: Number(env.DB_PORT || 3306),
+    user: env.DB_USER,
+    password: env.DB_PASSWORD,
+    database: env.DB_NAME,
+    dateStrings: true,
+    jsonStrings: true,
+    connectionLimit: 8,
+    queueLimit: 50
+  });
+}
 
-db.connect((err) => {
-  if (err) {
-    console.log('Database connection failed:', err.message);
-    return;
+// The write path relies on these constraints even with concurrent requests.
+async function checkSchema(db) {
+  const [indexes] = await db.query(`
+    SELECT TABLE_NAME AS tbl, GROUP_CONCAT(COLUMN_NAME ORDER BY COLUMN_NAME) AS cols
+    FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE() AND NON_UNIQUE = 0 AND SUB_PART IS NULL
+    GROUP BY TABLE_NAME, INDEX_NAME`);
+  if (indexes.some(row => row.tbl === 'attendance' && row.cols === 'date,student_id')) {
+    throw new Error('The previous daily index still exists. See README upgrade steps.');
   }
-  console.log('Connected to MySQL database successfully!');
-});
+  for (const [table, columns] of [['students', 'roll_no'], ['attendance', 'date,student_id,subject_id'],
+    ['accounts', 'username'], ['class_days', 'date,subject_id'], ['class_members', 'class_id,student_id'], ['subjects', 'name'],
+    ['timetable', 'subject_id,weekday_no'], ['corrections', 'id']]) {
+    if (!indexes.some(row => row.tbl === table && row.cols === columns)) {
+      throw new Error(`Missing unique index on ${table} (${columns}). See README setup.`);
+    }
+  }
+}
 
-module.exports = db;
+module.exports = { connect, checkSchema };

@@ -12,3 +12,7 @@ __pycache__/
 
 # OS files
 .DS_Store
+# Local Compose database credential and generated preview
+.classroom.env
+SmartAttendance-Preview.html
+backend-node/screens/

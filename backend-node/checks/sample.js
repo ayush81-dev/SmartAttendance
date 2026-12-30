@@ -1,0 +1,179 @@
+// Fictional records for the offline preview only. Nothing leaves the page.
+const sampleDate = '2026-12-30';
+const students = [
+  'Aarav Singh', 'Aditi Rao', 'Ananya Patel', 'Dev Kapoor', 'Isha Roy', 'Kabir Shah',
+  'Neha Joshi', 'Pranav Iyer', 'Riya Sharma', 'Rohan Das', 'Sara Mehta', 'Vihaan Kumar',
+  'Nitya Verma', 'Arjun Sen', 'Sahil Nair', 'Tara Dutta'
+].map((name, i) => ({ id: i + 1, name, roll_no: 'CS-' + (201 + i), registered: i !== 6 }));
+const subjects = ['Operating Systems', 'Computer Networks', 'Database Systems']
+  .map((name, i) => ({ id: i + 1, name, teacher_id: i + 1 }));
+const faculty = ['k.sharma', 's.iyer', 'r.das'].map((username, i) => ({ id: i + 1, username }));
+const slots = [[1,1],[1,2],[2,3],[3,1],[3,2],[3,3],[4,1],[4,3],[5,2]].map(([weekday_no, subject_id], i) => ({
+  weekday_no, subject_id, id: i + 1, starts: ['09:00','11:00','14:00'][subject_id - 1],
+  ends: ['10:00','12:00','15:00'][subject_id - 1], room: ['B-204','Lab 3','A-102'][subject_id - 1]
+}));
+let nextSlot = slots.length + 1;
+const revisions = [];
+function samplePlan(body) {
+  if (!body) return {
+    courses: subjects.map(s => ({ ...s, teacher: faculty.find(t => t.id === s.teacher_id)?.username })),
+    teachers: faculty,
+    slots: [...slots].sort((a,b) => a.weekday_no - b.weekday_no || a.starts.localeCompare(b.starts))
+  };
+  if (body.action === 'assign') {
+    subjects.find(s => s.id === body.subjectId).teacher_id = body.teacherId;
+    return;
+  }
+  const index = slots.findIndex(s => s.id === body.id);
+  const { weekday_no, starts, ends, room, subjectId } = body;
+  if (body.action === 'save') {
+    if (starts >= ends) throw new Error('Choose an end time after the start.');
+    if (slots.some(s => s.id !== body.id && s.weekday_no === weekday_no &&
+        (s.subject_id === subjectId || (s.starts < ends && s.ends > starts)))) {
+      throw new Error('Time overlaps another class or this subject already meets that day.');
+    }
+    slots.push({ id: nextSlot++, subject_id: subjectId, weekday_no, starts, ends, room });
+  }
+  if (index >= 0) slots.splice(index, 1);
+}
+const historyRows = [];
+const closedRosters = new Map();
+const student = students[2];
+let asStudent = false;
+const previewStorage = new Map();
+previewStorage.getItem = previewStorage.get;
+previewStorage.setItem = previewStorage.set;
+
+const navigation = el('navigation').cloneNode(true);
+el('switch').onclick = () => {
+  asStudent = !asStudent;
+  el('switch').textContent = asStudent ? 'View as staff' : 'View as student';
+  el('navigation').replaceWith(navigation.cloneNode(true));
+  el('subject').replaceChildren();
+  start();
+};
+
+for (const course of subjects) {
+  const dates = [1, 3, 7, 9, 11, 14, 16, 18, 21, 23, 28, 29, 30];
+  for (const day of dates) {
+    const date = '2026-12-' + String(day).padStart(2, '0');
+    for (const person of students) {
+      const score = (person.id * 5 + day * 3 + course.id) % 13;
+      const present = date === sampleDate
+        ? person.registered && (person.id + course.id) % 4 !== 0
+        : score >= (person.id === student.id && course.id === 1 ? 8 : (person.id + course.id) % 5);
+      const time = ['09', '11', '14'][course.id - 1] + ':' + String(2 + score).padStart(2, '0');
+      historyRows.push({ student: person.id, course: course.id, date, present, time: present ? time : null });
+    }
+  }
+}
+
+function getReport(course, month) {
+  const rows = historyRows.filter(row => row.date.startsWith(month) &&
+    (asStudent ? row.student === student.id : row.course === course) &&
+    (row.date !== sampleDate || closedRosters.has(row.course)))
+    .map(row => ({ ...row, id: asStudent ? row.course : row.student }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return { labels: asStudent ? subjects : students, rows };
+}
+
+function getRegister(course) {
+  const closed = closedRosters.has(course);
+  const roster = closedRosters.get(course) || students;
+  const lessons = historyRows.filter(row => row.course === course);
+  const dates = [...new Set(lessons.map(row => row.date))].filter(date => date < sampleDate);
+  const recent = dates.slice(-5).map(date => ({
+    date, marks: Object.fromEntries(lessons.filter(row => row.date === date).map(row => [row.student, row.present]))
+  }));
+  const rows = roster.map(person => {
+    const mark = lessons.find(row => row.student === person.id && row.date === sampleDate);
+    return { ...person, status: mark?.present ? 'present' : 'pending', time: mark?.time, revision: mark?.revision };
+  });
+  const slot = slots.find(s => s.subject_id === course && s.weekday_no === 3);
+  const meeting = slot && { ...slot, teacher: samplePlan().courses.find(s => s.id === course).teacher };
+  return { date: sampleDate, rows, recent, closed, meeting };
+}
+
+async function request(path, body) {
+  const [endpoint, query] = path.split('?');
+  const params = new URLSearchParams(query);
+  const course = Number(body?.subjectId ?? params.get('subjectId'));
+  switch (endpoint) {
+    case '/session':
+      return asStudent ? { ...student, role: 'student', date: sampleDate }
+        : { username: 'A. Mehta', role: 'admin', subjects, date: sampleDate };
+    case '/timetable': return samplePlan(body);
+    case '/corrections': {
+      if (!body) return revisions.filter(item => item.course === course &&
+        item.student === Number(params.get('studentId')) && item.date === params.get('classId'));
+      const mark = historyRows.find(r => r.course === course && r.date === body.date && r.student === body.studentId);
+      revisions.unshift({ course, date: mark.date, student: mark.student, reason: body.reason, present: body.present,
+        username: 'A. Mehta', changed_at: sampleDate + ' 15:30:00' });
+      mark.present = body.present;
+      mark.corrected = true;
+      mark.revision = revisions.length;
+      return;
+    }
+    case '/register': return getRegister(course);
+    case '/report': return getReport(course, params.get('month'));
+    case '/students': return [...students].sort((a, b) => a.name.localeCompare(b.name));
+    case '/attendance':
+      return historyRows.filter(row => row.course === course &&
+        (row.present || row.date !== sampleDate || closedRosters.has(course)))
+        .map(row => ({ ...students[row.student - 1], ...row, status: row.present ? 'present' : 'absent',
+          revision: row.revision || 0, classId: row.date === sampleDate && !closedRosters.has(course) ? null : row.date }))
+        .sort((a, b) => b.date.localeCompare(a.date) || a.student - b.student);
+    case '/class-status':
+      if (body.closed) {
+        closedRosters.set(course, [...students]);
+        for (const person of students) {
+          if (!historyRows.some(r => r.student === person.id && r.course === course && r.date === sampleDate)) {
+            historyRows.push({ student: person.id, course, date: sampleDate, present: false, time: null });
+          }
+        }
+      } else closedRosters.delete(course);
+      return;
+    case '/subjects': {
+      const name = body.name.trim();
+      if (!name || subjects.some(s => s.name.toLowerCase() === name.toLowerCase())) {
+        throw new Error('Enter a unique subject name.');
+      }
+      const result = { name, id: subjects.length + 1, teacher_id: null };
+      subjects.push(result);
+      return result;
+    }
+    default: throw new Error('This action needs the local app.');
+  }
+}
+
+function setupCheckIn(refresh) {
+  const dialog = document.querySelector('dialog');
+  const form = el('details');
+  el('close').onclick = () => dialog.close();
+  function open(add) {
+    form.hidden = !add;
+    form.reset();
+    el('feedback').textContent = '';
+    el('dialog-title').textContent = add ? 'Add sample student' : 'Camera off in preview';
+    el('hint').textContent = add ? 'Use fictional details only. Reload to reset the sample.'
+      : 'QR passes and face verification require the local app. This preview never opens your camera.';
+    dialog.showModal();
+  }
+  el('add').onclick = () => open(true);
+  form.onsubmit = event => {
+    event.preventDefault();
+    const fields = new FormData(form);
+    const name = fields.get('name').trim();
+    const roll_no = fields.get('roll_no').trim().toUpperCase();
+    if (!name || !roll_no || students.some(s => s.roll_no === roll_no)) {
+      el('feedback').textContent = 'Enter a name and a unique roll number.';
+      return;
+    }
+    students.push({ id: students.length + 1, name, roll_no, registered: false });
+    dialog.close();
+    refresh();
+  };
+  const explain = () => open(false);
+  el('scan').onclick = explain;
+  return { pass: explain, enroll: explain };
+}

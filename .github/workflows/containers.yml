@@ -1,0 +1,30 @@
+name: Local Docker setup
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/containers.yml'
+      - 'compose.yaml'
+      - 'classroom.sh'
+      - '**/Dockerfile'
+      - '**/.dockerignore'
+      - 'face-service-python/requirements.txt'
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the isolated stack
+        run: sh classroom.sh start
+      - name: Check the login page, protected API and internal face service
+        run: |
+          curl -fsS http://127.0.0.1:3000/login.html | grep 'Sign in'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/session)" = '401'
+          docker compose --env-file .classroom.env exec -T register node -e "fetch('http://face:5001/health').then(r=>process.exit(r.ok?0:1))"
+          docker compose --env-file .classroom.env exec -T face python - < face-service-python/test_app.py
+      - name: Stop test services
+        if: always()
+        run: sh classroom.sh stop

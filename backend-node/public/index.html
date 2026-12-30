@@ -1,529 +1,135 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Smart Attendance System</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: 'Segoe UI', Arial, sans-serif;
-      background: #0d0d0f;
-      color: #e5e5e5;
-      min-height: 100vh;
-    }
-
-    nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 20px 40px;
-      border-bottom: 1px solid #1f1f23;
-    }
-
-    .logo {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 20px;
-      font-weight: 700;
-      color: #fff;
-    }
-
-    .logo span { color: #8b5cf6; }
-
-    .badge-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: #1a1a1f;
-      border: 1px solid #2a2a30;
-      padding: 8px 18px;
-      border-radius: 30px;
-      font-size: 13px;
-      color: #bbb;
-    }
-
-    .hero {
-      text-align: center;
-      padding: 50px 20px 40px;
-    }
-
-    .hero h1 {
-      font-size: 44px;
-      font-weight: 800;
-      color: #fff;
-      line-height: 1.15;
-    }
-
-    .hero h1 span {
-      background: linear-gradient(90deg, #8b5cf6, #6366f1);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .hero p {
-      color: #999;
-      font-size: 16px;
-      max-width: 600px;
-      margin: 18px auto 0;
-      line-height: 1.6;
-    }
-
-    .container {
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 30px 24px 70px;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 20px;
-    }
-
-    section {
-      background: #17171b;
-      border: 1px solid #26262c;
-      border-radius: 16px;
-      padding: 26px;
-      text-align: center;
-      transition: border-color 0.2s;
-    }
-
-    section:hover { border-color: #3a3a44; }
-
-    section.full-width { grid-column: 1 / -1; }
-
-    h2 {
-      color: #fff;
-      font-size: 17px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      margin-bottom: 18px;
-    }
-
-    input[type="number"], input[type="text"] {
-      width: 100%;
-      padding: 12px 14px;
-      margin: 6px 0;
-      font-size: 14px;
-      background: #0d0d0f;
-      border: 1.5px solid #2a2a30;
-      border-radius: 10px;
-      outline: none;
-      color: #e5e5e5;
-      transition: border 0.2s;
-    }
-
-    input::placeholder { color: #666; }
-    input:focus { border-color: #8b5cf6; }
-
-    button {
-      padding: 12px 26px;
-      margin: 8px 6px 0;
-      font-size: 14px;
-      font-weight: 600;
-      border-radius: 40px;
-      cursor: pointer;
-      transition: transform 0.1s, background 0.2s, color 0.2s;
-      background: transparent;
-    }
-
-    button:active { transform: scale(0.96); }
-
-    .btn-primary {
-      border: 1.5px solid #8b5cf6;
-      color: #8b5cf6;
-    }
-    .btn-primary:hover { background: rgba(139,92,246,0.1); }
-
-    .btn-secondary {
-      border: 1.5px solid #6b7280;
-      color: #9ca3af;
-    }
-    .btn-secondary:hover { background: rgba(156,163,175,0.08); }
-
-    video, canvas {
-      width: 100%;
-      max-width: 280px;
-      border-radius: 12px;
-      margin-top: 12px;
-      border: 1.5px solid #2a2a30;
-    }
-    canvas { display: none; }
-
-    #qrResult img {
-      margin-top: 12px;
-      border-radius: 12px;
-      border: 1.5px solid #2a2a30;
-      padding: 10px;
-      background: #fff;
-    }
-
-    #qrResult p {
-      font-size: 12px;
-      color: #888;
-      word-break: break-all;
-      margin-top: 10px;
-    }
-
-    .status {
-      margin-top: 14px;
-      font-weight: 600;
-      font-size: 13px;
-      padding: 10px 14px;
-      border-radius: 10px;
-    }
-    .status.match, .status.success { background: rgba(34,197,94,0.12); color: #4ade80; }
-    .status.no-match, .status.fail { background: rgba(239,68,68,0.12); color: #f87171; }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 16px;
-      font-size: 13px;
-    }
-    th, td {
-      padding: 12px 10px;
-      text-align: center;
-      border-bottom: 1px solid #26262c;
-    }
-    th {
-      color: #999;
-      font-weight: 600;
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-    td { color: #ddd; }
-    tr:hover td { background: #1c1c22; }
-
-    .badge {
-      padding: 4px 12px;
-      border-radius: 20px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-    }
-    .badge.present { background: rgba(34,197,94,0.15); color: #4ade80; }
-    .badge.incomplete { background: rgba(251,191,36,0.15); color: #fbbf24; }
-
-    .mark-layout {
-      display: flex;
-      gap: 24px;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: flex-start;
-      text-align: left;
-    }
-    .mark-layout .form-col { flex: 1; min-width: 260px; }
-    .mark-layout .cam-col { flex: 0; text-align: center; }
-  </style>
-  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Daily register · SmartAttendance</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="/vendor/jsQR.js"></script>
+  <script type="module" src="app.js"></script>
 </head>
 <body>
-
-  <nav>
-    <div class="logo">📚 Smart<span>Attendance</span></div>
-    <div class="badge-pill">🔒 QR + Face Hybrid System</div>
-  </nav>
-
-  <div class="hero">
-    <h1>Attendance, <span>Verified Twice</span></h1>
-    <p>QR code scan and live face recognition combine to make sure attendance is accurate, fast, and fraud-proof.</p>
-  </div>
-
-  <div class="container">
-
-    <!-- QR Generation Section -->
-    <section>
-      <h2>📱 QR Code Generator</h2>
-      <input type="number" id="studentId" placeholder="Enter Student ID">
-      <br>
-      <button class="btn-primary" onclick="generateQR()">Generate QR Code</button>
-      <div id="qrResult"></div>
-    </section>
-
-    <!-- Add Student & Register Face Section -->
-    <section>
-      <h2>👤 Add Student & Register Face</h2>
-      <input type="text" id="newStudentName" placeholder="Student Name">
-      <input type="text" id="newStudentRoll" placeholder="Roll Number">
-      <br>
-      <button class="btn-primary" onclick="addStudent()">Add Student</button>
-      <p id="addStudentStatus" class="status" style="display:none;"></p>
-
-      <div id="faceRegisterBlock" style="display:none; margin-top:16px; border-top:1px solid #26262c; padding-top:16px;">
-        <p style="color:#999; font-size:13px;">Student ID: <span id="newStudentIdLabel" style="color:#8b5cf6; font-weight:700;"></span></p>
-        <video id="registerVideo" autoplay></video>
-        <canvas id="registerCanvas" width="320" height="240"></canvas>
-        <br>
-        <button class="btn-secondary" onclick="startCamera('registerVideo')">Start Camera</button>
-        <button class="btn-primary" onclick="captureAndRegister()">Capture & Register Face</button>
-        <p id="faceStatus" class="status" style="display:none;"></p>
+  <header hidden>
+    <a class="brand" href="#today"><img src="mark.svg" alt="" width="30" height="30">SmartAttendance</a>
+    <nav id="navigation" aria-label="Workspace">
+      <a href="#today"><svg><use href="icons.svg#book"/></svg>Daily register</a>
+      <a href="#students"><svg><use href="icons.svg#people"/></svg>Students</a>
+      <a href="#history"><svg><use href="icons.svg#history"/></svg>History</a>
+      <a href="#timetable"><svg><use href="icons.svg#date"/></svg>Timetable</a>
+      <a href="#reports"><svg><use href="icons.svg#chart"/></svg>Reports</a>
+    </nav>
+    <div id="courses">
+      <div class="course-heading">Subjects<button id="new-subject" aria-label="New subject" title="New subject" hidden><svg><use href="icons.svg#plus"/></svg></button></div>
+      <div id="course-list"></div>
+      <label class="mobile-subject">Subject<select id="subject"></select></label>
+    </div>
+    <div class="account">
+      <span id="initial"></span><div><strong id="staff"></strong><span id="role"></span></div>
+      <button id="logout" aria-label="Sign out" title="Sign out"><svg><use href="icons.svg#exit"/></svg></button>
+    </div>
+  </header>
+  <p id="startup" role="status">Opening register…</p>
+  <main hidden>
+    <div class="topline">
+      <span id="section-name"></span>
+      <time id="today"></time>
+    </div>
+    <div class="heading">
+      <div class="course-title">
+        <h1 id="title">Daily register</h1>
+        <a id="today-slot" href="#timetable" hidden></a>
       </div>
-    </section>
-
-    <!-- Mark Attendance Section -->
-    <section class="full-width">
-      <h2>✅ Mark Attendance</h2>
-      <div class="mark-layout">
-        <div class="form-col">
-          <input type="number" id="attendStudentId" placeholder="Enter Student ID">
-          <br>
-          <button class="btn-secondary" onclick="startQrScanner()">Start QR Scan</button>
-          <p id="qrScanStatus" class="status" style="display:none;"></p>
-          <div id="qr-reader" style="width:280px; margin-top:10px;"></div>
-        </div>
-        <div class="cam-col">
-          <p style="color:#888; font-size:13px; margin-bottom:6px;">Face Camera</p>
-          <video id="attendVideo" autoplay></video>
-          <canvas id="attendCanvas" width="320" height="240"></canvas>
-          <br>
-          <button class="btn-secondary" onclick="startCamera('attendVideo')">Start Face Camera</button>
-          <button class="btn-primary" onclick="markAttendance()">Verify & Mark Attendance</button>
-          <p id="attendStatus" class="status" style="display:none;"></p>
-        </div>
+      <div class="actions">
+        <button id="add" hidden><svg><use href="icons.svg#plus"/></svg>Add student</button>
+        <button id="finish" hidden>Close class</button>
+        <button id="scan" class="primary"><svg><use href="icons.svg#scan"/></svg>Scan QR</button>
       </div>
+    </div>
+    <div id="error" class="error" role="alert" hidden></div>
+    <section id="schedule" aria-label="Weekly timetable" hidden></section>
+    <section id="summary" aria-label="Today's attendance">
+      <div class="summary-info">
+        <p><strong id="percent">—</strong> <span id="rate-label">attendance</span></p>
+        <p id="totals"></p>
+      </div>
+      <div id="strip" aria-hidden="true"></div>
     </section>
-
-    <!-- View Attendance Section -->
-    <section class="full-width">
-      <h2>📋 Attendance Records</h2>
-      <button class="btn-secondary" onclick="loadAttendance()">Refresh Records</button>
-      <div id="attendanceTable"></div>
+    <section id="analytics" aria-label="Monthly report" hidden>
+      <div class="report-tools">
+        <input id="month" type="month" min="2000-01" aria-label="Report month">
+        <button id="pdf" class="primary"><svg><use href="icons.svg#download"/></svg>Download PDF</button>
+      </div>
+      <div id="report" aria-live="polite"></div>
     </section>
-
-  </div>
-
-  <script>
-    function showStatus(el, message, className) {
-      el.style.display = 'block';
-      el.innerText = message;
-      el.className = 'status ' + className;
-    }
-
-    // ---------- Add Student Logic ----------
-    let newlyAddedStudentId = null;
-
-    async function addStudent() {
-      const name = document.getElementById('newStudentName').value.trim();
-      const roll_no = document.getElementById('newStudentRoll').value.trim();
-      const statusEl = document.getElementById('addStudentStatus');
-
-      if (!name || !roll_no) {
-        alert('Please enter both name and roll number');
-        return;
-      }
-
-      showStatus(statusEl, 'Adding student...', '');
-
-      try {
-        const response = await fetch('/add-student', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, roll_no })
-        });
-        const result = await response.json();
-
-        if (response.ok) {
-          showStatus(statusEl, `Added! Student ID: ${result.studentId}. Now register their face below.`, 'success');
-          newlyAddedStudentId = result.studentId;
-          document.getElementById('newStudentIdLabel').innerText = result.studentId;
-          document.getElementById('faceRegisterBlock').style.display = 'block';
-          document.getElementById('newStudentName').value = '';
-          document.getElementById('newStudentRoll').value = '';
-        } else {
-          showStatus(statusEl, 'Error: ' + result.error, 'fail');
-        }
-      } catch (err) {
-        showStatus(statusEl, 'Could not connect to backend', 'fail');
-      }
-    }
-
-    // ---------- QR Code Logic ----------
-    async function generateQR() {
-      const studentId = document.getElementById('studentId').value;
-      if (!studentId) {
-        alert('Please enter a student ID');
-        return;
-      }
-
-      const response = await fetch(`/generate-qr/${studentId}`);
-      const data = await response.json();
-
-      document.getElementById('qrResult').innerHTML = `
-        <img src="${data.qrCode}" alt="QR Code">
-        <p>QR Data: ${data.data}</p>
-      `;
-    }
-
-    // ---------- Camera Logic (shared) ----------
-    async function startCamera(videoId) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        document.getElementById(videoId).srcObject = stream;
-      } catch (err) {
-        alert('Camera access denied or not available');
-      }
-    }
-
-    // ---------- Face Registration Logic ----------
-    async function captureAndRegister() {
-      const studentId = newlyAddedStudentId;
-      if (!studentId) {
-        alert('Please add a student first');
-        return;
-      }
-
-      const video = document.getElementById('registerVideo');
-      const canvas = document.getElementById('registerCanvas');
-      const context = canvas.getContext('2d');
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const imageData = canvas.toDataURL('image/jpeg');
-
-      const statusEl = document.getElementById('faceStatus');
-      showStatus(statusEl, 'Registering...', '');
-
-      try {
-        const response = await fetch('http://localhost:5001/register-face', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ studentId: studentId, image: imageData })
-        });
-        const result = await response.json();
-
-        if (response.ok) {
-          showStatus(statusEl, result.message, 'success');
-        } else {
-          showStatus(statusEl, 'Error: ' + result.error, 'fail');
-        }
-      } catch (err) {
-        showStatus(statusEl, 'Could not connect to face service', 'fail');
-      }
-    }
-
-    // ---------- QR Scanner Logic ----------
-    let scannedQrData = null;
-    let html5QrCode = null;
-
-    function startQrScanner() {
-      const studentId = document.getElementById('attendStudentId').value;
-      if (!studentId) {
-        alert('Please enter a student ID first');
-        return;
-      }
-
-      const qrStatusEl = document.getElementById('qrScanStatus');
-      showStatus(qrStatusEl, 'Scanning... point camera at QR code', '');
-
-      html5QrCode = new Html5Qrcode("qr-reader");
-      html5QrCode.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: 220 },
-        (decodedText) => {
-          scannedQrData = decodedText;
-          showStatus(qrStatusEl, 'QR Scanned: ' + decodedText, 'success');
-          html5QrCode.stop();
-        },
-        (errorMessage) => {
-          // scanning in progress, ignore per-frame errors
-        }
-      ).catch(err => {
-        showStatus(qrStatusEl, 'Camera error: ' + err, 'fail');
-      });
-    }
-
-    // ---------- Mark Attendance Logic (QR + Face combined) ----------
-    async function markAttendance() {
-      const studentId = document.getElementById('attendStudentId').value;
-      const statusEl = document.getElementById('attendStatus');
-
-      if (!studentId) {
-        alert('Please enter a student ID');
-        return;
-      }
-
-      if (!scannedQrData) {
-        showStatus(statusEl, 'Please scan the QR code first', 'fail');
-        return;
-      }
-
-      const qrVerified = scannedQrData.startsWith(`STUDENT-${studentId}-`);
-      if (!qrVerified) {
-        showStatus(statusEl, 'QR does not match this student ID', 'fail');
-        return;
-      }
-
-      const video = document.getElementById('attendVideo');
-      const canvas = document.getElementById('attendCanvas');
-      const context = canvas.getContext('2d');
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const imageData = canvas.toDataURL('image/jpeg');
-
-      showStatus(statusEl, 'Verifying face...', '');
-
-      let faceVerified = false;
-      try {
-        const faceResponse = await fetch('http://localhost:5001/verify-face', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ studentId: studentId, image: imageData })
-        });
-        const faceResult = await faceResponse.json();
-        faceVerified = faceResult.match === true;
-
-        if (!faceVerified) {
-          showStatus(statusEl, `Face did not match (confidence: ${faceResult.confidence}%)`, 'fail');
-          return;
-        }
-      } catch (err) {
-        showStatus(statusEl, 'Could not connect to face service', 'fail');
-        return;
-      }
-
-      try {
-        const attendResponse = await fetch('/mark-attendance', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ studentId, qrVerified, faceVerified })
-        });
-        const attendResult = await attendResponse.json();
-
-        if (attendResponse.ok) {
-          showStatus(statusEl, attendResult.message, 'success');
-          scannedQrData = null;
-          loadAttendance();
-        } else {
-          showStatus(statusEl, 'Error: ' + attendResult.error, 'fail');
-        }
-      } catch (err) {
-        showStatus(statusEl, 'Could not connect to backend', 'fail');
-      }
-    }
-
-    // ---------- View Attendance Records ----------
-    async function loadAttendance() {
-      const response = await fetch('/attendance');
-      const records = await response.json();
-
-      if (records.length === 0) {
-        document.getElementById('attendanceTable').innerHTML = '<p style="color:#666; margin-top:16px;">No records yet</p>';
-        return;
-      }
-
-      let html = '<table><tr><th>Name</th><th>Roll No</th><th>Date</th><th>Time</th><th>Status</th></tr>';
-      records.forEach(r => {
-        const dateOnly = r.date.split('T')[0];
-        html += `<tr><td>${r.name}</td><td>${r.roll_no}</td><td>${dateOnly}</td><td>${r.time}</td><td><span class="badge ${r.status}">${r.status}</span></td></tr>`;
-      });
-      html += '</table>';
-
-      document.getElementById('attendanceTable').innerHTML = html;
-    }
-
-    loadAttendance();
-  </script>
+    <section class="panel" id="register" aria-label="Records">
+      <div class="toolbar">
+        <div id="filters" role="group" aria-label="Status"></div>
+        <label class="search"><svg><use href="icons.svg#search"/></svg>
+          <input type="search" id="search" aria-label="Search by name or roll number" placeholder="Name or roll number">
+        </label>
+        <input type="date" aria-label="Filter by date" id="day" hidden>
+        <button id="refresh" title="Refresh records" aria-label="Refresh records"><svg><use href="icons.svg#refresh"/></svg></button>
+        <button id="export" disabled><svg><use href="icons.svg#download"/></svg>Export CSV</button>
+      </div>
+      <table>
+        <thead><tr id="columns"></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" role="status">Loading records…</div>
+      <footer>
+        <span id="count" aria-live="polite"></span>
+        <button id="prev" disabled aria-label="Previous page"><svg><use href="icons.svg#left"/></svg></button>
+        <button id="next" disabled aria-label="Next page"><svg><use href="icons.svg#right"/></svg></button>
+      </footer>
+    </section>
+  </main>
+  <dialog aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h2 id="dialog-title"></h2>
+      <button id="close" aria-label="Close"><svg><use href="icons.svg#close"/></svg></button>
+    </div>
+    <p id="hint"></p>
+    <form id="details" hidden>
+      <label>Full name<input name="name" required maxlength="100" autocomplete="off"></label>
+      <label>Roll number<input name="roll_no" required maxlength="40" autocomplete="off"></label>
+      <button class="primary">Save student</button>
+    </form>
+    <img id="pass" width="258" height="258" alt="Student QR pass" hidden>
+    <video id="camera" muted playsinline autoplay hidden></video>
+    <p role="status" id="feedback"></p>
+    <button class="primary" id="action" hidden></button>
+  </dialog>
+  <dialog id="subject-dialog" aria-labelledby="new-title">
+    <div class="dialog-head">
+      <h2 id="new-title">New subject</h2>
+      <button id="dismiss" aria-label="Close"><svg><use href="icons.svg#close"/></svg></button>
+    </div>
+    <p>All students in this class share the same roster.</p>
+    <form id="course-form">
+      <label>Subject name<input name="name" required maxlength="80" autocomplete="off"></label>
+      <p id="course-error" class="error" role="alert" hidden></p>
+      <button class="primary">Create subject</button>
+    </form>
+  </dialog>
+  <dialog id="class-dialog" aria-labelledby="class-title">
+    <h2 id="class-title"></h2>
+    <p id="class-note"></p>
+    <div class="actions"><button id="cancel-class">Cancel</button><button class="primary" id="confirm-class">Confirm</button></div>
+  </dialog>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <div class="dialog-head">
+      <h2 id="editor-title"></h2>
+      <button id="dismiss-editor" aria-label="Close editor"><svg><use href="icons.svg#close"/></svg></button>
+    </div>
+    <p id="context"></p>
+    <form id="edit-form">
+      <div id="fields"></div>
+      <p id="edit-error" class="error" role="alert" hidden></p>
+      <button class="primary" id="submit-edit">Save changes</button>
+    </form>
+    <div id="audit"></div>
+  </dialog>
+  <div role="status" id="toast" hidden></div>
 </body>
 </html>
