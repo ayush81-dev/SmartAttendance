@@ -9,7 +9,7 @@ const license = fs.readFileSync(require.resolve('pdf-lib/LICENSE.md'), 'utf8');
 const zipDir = path.dirname(require.resolve('@zip.js/zip.js/package.json'));
 const zipLib = fs.readFileSync(path.join(zipDir, 'dist/zip-native.min.js'), 'utf8');
 const zipLicense = fs.readFileSync(path.join(zipDir, 'LICENSE'), 'utf8');
-const style = read('styles.css').replace('campus.svg', svg('campus.svg')) + '\n' +
+const style = read('styles.css').replace('campus.svg', svg('campus.svg')).replace('quad.svg', svg('quad.svg')) + '\n' +
   '.demo {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;' +
   'color:var(--secondary);font-size:12px;border-bottom:1px solid var(--line)}' +
   '.demo button{height:32px;color:var(--accent);font-size:12px}';

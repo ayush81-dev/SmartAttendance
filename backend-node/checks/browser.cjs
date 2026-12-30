@@ -262,7 +262,14 @@ async function checkPreview(browser, errors) {
   await page.goto('http://preview.test/');
   await page.locator('.lesson-line').first().waitFor();
   assert.equal(await page.locator('.lesson-line').count(), 3);
-  for (const width of [1366,320,375]) {
+  await page.locator('#cohort').selectOption('2');
+  await page.getByRole('heading', { name: 'ECE Semester 3 · Section B' }).waitFor();
+  await page.locator('#class-counts').getByText('1 subject', { exact: true }).waitFor();
+  await page.locator('#cohort').selectOption('1');
+  await page.getByRole('heading', { name: 'CSE Semester 5 · Section A' }).waitFor();
+  await page.locator('#refresh-overview').click();
+  await page.locator('#class-counts').getByText('16 students', { exact: true }).waitFor();
+  for (const width of [1366,1024,640,320,375]) {
     await page.setViewportSize({width,height:900});
     await snapshot(page, 'dashboard' + width);
   }

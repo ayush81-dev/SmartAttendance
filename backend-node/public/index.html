@@ -47,22 +47,26 @@
   </header>
   <p id="startup" role="status">Opening register…</p>
   <main hidden>
-    <div class="topline">
-      <span id="section-name"></span>
-      <time id="today"></time>
-    </div>
-    <div class="heading">
-      <div class="course-title">
-        <h1 id="title">Daily register</h1>
-        <a id="today-slot" href="#timetable" hidden></a>
+    <div id="page-head">
+      <div class="topline">
+        <span id="section-name"></span>
+        <time id="today"></time>
       </div>
-      <div class="actions">
-        <button id="refresh-overview" hidden><svg><use href="icons.svg#refresh"/></svg>Refresh</button>
-        <button id="open-register" class="primary" hidden>Open register<svg><use href="icons.svg#right"/></svg></button>
-        <button id="import" hidden>Import Excel</button>
-        <button id="add" hidden><svg><use href="icons.svg#plus"/></svg>Add student</button>
-        <button id="finish" hidden>Close class</button>
-        <button id="scan" class="primary"><svg><use href="icons.svg#scan"/></svg>Scan QR</button>
+      <div class="heading">
+        <div class="course-title">
+          <h1 id="title">Daily register</h1>
+          <div id="class-counts" hidden></div>
+          <a id="today-slot" href="#timetable" hidden></a>
+        </div>
+        <div class="actions">
+          <button id="open-register" class="primary" hidden>Open register<svg><use href="icons.svg#right"/></svg></button>
+          <button id="refresh-overview" aria-label="Refresh" title="Refresh overview" hidden><svg><use href="icons.svg#refresh"/></svg></button>
+          <span id="last-update" hidden></span>
+          <button id="import" hidden>Import Excel</button>
+          <button id="add" hidden><svg><use href="icons.svg#plus"/></svg>Add student</button>
+          <button id="finish" hidden>Close class</button>
+          <button id="scan" class="primary"><svg><use href="icons.svg#scan"/></svg>Scan QR</button>
+        </div>
       </div>
     </div>
     <div id="error" class="error" role="alert" hidden></div>

@@ -130,12 +130,27 @@ function scheduleLine(course, data, openView) {
   return line;
 }
 
+export function showClassHeading(group) {
+  const title = el('title');
+  if (!group) {
+    title.textContent = 'No class selected';
+    return;
+  }
+  const term = node('span', 'Semester ' + group.semester + ' · Section ' + group.section, 'term');
+  title.replaceChildren(node('span', group.department, 'department'), ' ', term);
+}
+
 export function showDashboard(data, openView) {
   const root = el('dashboard');
-  const summary = node('div', '', 'desk-summary');
   const label = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
-  summary.append(node('span', label(data.students, 'student') + ' · ' + label(data.courses.length, 'subject')),
-    node('span', 'Updated ' + data.time.slice(0,5)));
+  const counts = el('class-counts');
+  counts.replaceChildren();
+  for (const [symbol, value] of [['people', label(data.students, 'student')], ['course', label(data.courses.length, 'subject')]]) {
+    const item = node('span', value);
+    item.prepend(icon(symbol));
+    counts.append(item);
+  }
+  el('last-update').textContent = 'Updated ' + data.time.slice(0,5);
   const layout = node('div', '', 'desk-layout');
   const main = node('div');
   const aside = node('aside');
@@ -163,5 +178,5 @@ export function showDashboard(data, openView) {
     actionLink('Database backup', 'All classes · Encrypted ZIP', 'database', () => adminTool('backup', data.sample)));
   aside.append(queue, tools);
   layout.append(main, aside);
-  root.replaceChildren(summary, layout);
+  root.replaceChildren(layout);
 }

@@ -5,7 +5,7 @@ import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { showReport } from './reports.js';
 import { showPlan, reviewMark, edit, field, input, pick } from './planning.js';
 import { importRoster } from './roster-import.js';
-import { showDashboard } from './dashboard.js';
+import { showClassHeading, showDashboard } from './dashboard.js';
 import { showLeaves, showEligibility } from './academics.js';
 
 const views = {
@@ -76,8 +76,11 @@ function navigate() {
   document.title = title + ' · SmartAttendance';
   el('section-name').textContent = title;
   const personalTitles = { leave: 'My requests', eligibility: 'Attendance calculator', reports: profile.name };
-  const fixedTitles = { overview: cohort.selectedOptions[0]?.text, timetable: 'Weekly timetable', students: 'Class roster' };
-  el('title').textContent = fixedTitles[view] || (personal ? personalTitles[view] : courseName());
+  const fixedTitles = { timetable: 'Weekly timetable', students: 'Class roster' };
+  el('page-head').classList.toggle('class-banner', dashboard);
+  el('class-counts').hidden = el('last-update').hidden = !dashboard;
+  if (dashboard) showClassHeading(profile.cohorts.find(c => c.id === Number(cohort.value)));
+  else el('title').textContent = fixedTitles[view] || (personal ? personalTitles[view] : courseName());
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -152,6 +155,8 @@ async function load() {
   el('empty').textContent = el('report').textContent = 'Loading records…';
   records = [];
   el('dashboard').replaceChildren();
+  el('last-update').textContent = '';
+  el('class-counts').replaceChildren();
   el('schedule').replaceChildren();
   el('academic').replaceChildren();
   try {
