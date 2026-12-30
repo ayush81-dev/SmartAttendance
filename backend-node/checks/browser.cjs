@@ -311,6 +311,7 @@ async function checkPreview(browser, errors) {
   await page.waitForURL('**/#reports');
   await page.locator('.month-grid button[aria-pressed=true]').filter({hasText:'30'}).waitFor();
   await page.locator('.personal-marks td.low').first().scrollIntoViewIfNeeded();
+  await page.locator('.personal-marks td.low').filter({hasText:'days left this month'}).first().waitFor();
   await snapshot(page, 'student-advice');
   const noteWidth = await page.locator('.personal-marks td.low').first().evaluate(td =>
     td.clientWidth / td.parentElement.clientWidth);
@@ -339,6 +340,7 @@ async function checkPreview(browser, errors) {
   assert.match(lines.join(' '), /Ananya Patel/);
   await page.locator('.roster-tools').scrollIntoViewIfNeeded();
   await snapshot(page, 'low-mobile');
+  assert.ok(await page.locator('#report td.low').first().evaluate(td => td.clientWidth > 0.95 * td.parentElement.clientWidth));
   await page.getByRole('link', {name:'Daily register'}).click();
   await page.getByText('Reopen class').waitFor();
   await page.locator('#scan').waitFor({ state: 'hidden' });

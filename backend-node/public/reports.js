@@ -1,4 +1,4 @@
-import { calendarCells, standing, summarize } from './summary.mjs';
+import { calendarCells, remainingDates, standing, summarize } from './summary.mjs';
 import { el, node, formatDate, saveFile } from './ui.js';
 import { control } from './planning.js';
 import { csv } from './records.mjs';
@@ -48,7 +48,7 @@ function attendanceMap(month, stats, personal) {
     if (day === stats.days.at(-1)) select(button, day);
   }
   const key = node('div', '', 'map-key');
-  for (const [level, text] of [['full','All present'],['partial','75–99%'],['short','Below 75%'],['none','All absent'],['empty','No class']]) {
+  for (const [level, text] of [['full','All present'],['partial','75% to under 100%'],['short','Below 75%'],['none','All absent'],['empty','No class']]) {
     key.append(node('span', text, level));
   }
   section.append(key, detail);
@@ -78,14 +78,18 @@ function compareSubjects(items, personal) {
   return section;
 }
 
-function note(item, personal) {
+function note(item, personal, month) {
   if (!item.total) return 'No classes';
+  const left = remainingDates(month, el('today').dateTime, item.marks);
+  if (!left) return item.below ? 'Below 75%' : 'At or above 75%';
   if (!item.below) {
     if (!personal) return 'At or above 75%';
-    return item.canMiss
-      ? 'Can miss ' + item.canMiss + (item.canMiss === 1 ? ' class' : ' classes') + ' and stay on target.'
+    const safe = Math.min(item.canMiss, left);
+    return safe
+      ? 'Can miss ' + safe + (safe === 1 ? ' class' : ' classes') + ' and stay on target.'
       : 'Attend the next class to stay on target.';
   }
+  if (item.needed > left) return 'Below 75%. Needs ' + item.needed + ' straight classes, more than the days left this month.';
   return 'Below 75%. Attend ' + item.needed + ' more ' + (item.needed === 1 ? 'class' : 'classes') + ' in a row to reach 75%.';
 }
 
@@ -107,7 +111,7 @@ function rosterBreakdown(entries, month, title, focusLow) {
     filter.setAttribute('aria-pressed', String(filtered));
     download.hidden = !filtered;
     content.replaceChildren(filtered && !low.length
-      ? node('p', 'No students below 75% this month.', 'quiet') : tableFor(filtered ? low : entries, false));
+      ? node('p', 'No students below 75% this month.', 'quiet') : tableFor(filtered ? low : entries, false, month));
   }
   tools.append(all, filter, download);
   section.append(tools, content);
@@ -115,8 +119,8 @@ function rosterBreakdown(entries, month, title, focusLow) {
   return section;
 }
 
-function tableFor(entries, personal) {
-  const table = node('table', '', 'breakdown');
+function tableFor(entries, personal, month) {
+  const table = node('table', '', 'breakdown report-marks');
   if (personal) table.classList.add('personal-marks');
   const head = table.createTHead().insertRow();
   for (const label of [personal ? 'Subject' : 'Student', 'Attended', 'Rate', 'Standing']) head.append(node('th', label));
@@ -133,8 +137,9 @@ function tableFor(entries, personal) {
       }
       title.append(dates);
     }
-    const status = node('td', note(item, personal), item.below ? 'low' : '');
-    if (personal && item.total && !item.below) status.prepend(node('strong', 'At or above 75%'), node('br'));
+    const advice = note(item, personal, month);
+    const status = node('td', advice, item.below ? 'low' : '');
+    if (personal && item.total && !item.below && advice !== 'At or above 75%') status.prepend(node('strong', 'At or above 75%'), node('br'));
     row.append(title, node('td', item.present + ' / ' + item.total),
       node('td', item.rateLabel), status);
   }
@@ -154,7 +159,7 @@ export function showReport(data, personal, title, focusLow = false) {
   if (below) overview.append(node('span', below + ' ' + (below === 1 ? descriptor.slice(0, -1) : descriptor) + ' below 75%', 'low'));
   const charts = node('div', '', 'report-charts');
   charts.append(attendanceMap(month, stats, personal), compareSubjects(personal ? stats.entries : data.comparison, personal));
-  report.append(overview, charts, personal ? tableFor(stats.entries, true) : rosterBreakdown(stats.entries, month, title, focusLow),
+  report.append(overview, charts, personal ? tableFor(stats.entries, true, month) : rosterBreakdown(stats.entries, month, title, focusLow),
     node('p', 'Only closed classes in this month count. Forecasts assume consecutive classes. The PDF includes the full report.', 'caption'));
   const button = el('pdf');
   button.disabled = !stats.total;

@@ -60,3 +60,12 @@ test('subject comparison uses the selected cohort and authenticated teacher', as
   assert.equal(own.comparison, undefined);
   assert.deepEqual(calls.at(-1).args,['2026-12-01','2027-01-01',9]);
 });
+
+test('monthly forecast excludes elapsed days and an already closed class today', async () => {
+  const { remainingDates } = await import('../public/summary.mjs');
+  const today = '2024-02-28';
+  assert.equal(remainingDates('2024-01', today, []), 0);
+  assert.equal(remainingDates('2024-02', today, []), 2);
+  assert.equal(remainingDates('2024-02', today, [{date:today}]), 1);
+  assert.equal(remainingDates('2024-02', '2024-02-29', [{date:'2024-02-29'}]), 0);
+});

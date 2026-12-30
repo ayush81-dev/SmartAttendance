@@ -543,19 +543,19 @@ nav a { padding-block:8px }
   .lesson-line svg,.desk-link svg:last-child { width:14px }
 }
 @media (max-width:540px) {
-  .personal-marks thead { position:absolute; clip-path:inset(50%); height:1px; overflow:hidden }
-  .personal-marks,.personal-marks tbody { display:block; width:100% }
-  .personal-marks tr {
+  .report-marks thead { position:absolute; clip-path:inset(50%); height:1px; overflow:hidden }
+  .report-marks,.report-marks tbody { display:block; width:100% }
+  .report-marks tr {
     display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:4px 14px;
     padding:16px 0; border-bottom:1px solid var(--line); align-items:baseline;
   }
-  .breakdown.personal-marks tr td { width:auto; height:auto; border:0; padding:0; font-size:14px }
-  .personal-marks tr td:first-child { font-weight:650 }
-  .personal-marks tr td:nth-child(2),.personal-marks tr td:last-child { color:var(--secondary); font-size:13px }
-  .personal-marks tr td:nth-child(3) { font-weight:650 }
-  .breakdown.personal-marks tr td:last-child { grid-column:1/-1; width:100%; justify-self:stretch; display:block }
-  .personal-marks tr td.low { color:var(--rust) }
-  .personal-marks summary { padding:5px 0 }
+  .breakdown.report-marks tr td { width:auto; height:auto; border:0; padding:0; font-size:14px }
+  .report-marks tr td:first-child { font-weight:650 }
+  .report-marks tr td:nth-child(2),.report-marks tr td:last-child { color:var(--secondary); font-size:13px }
+  .report-marks tr td:nth-child(3) { font-weight:650 }
+  .breakdown.report-marks tr td:last-child { grid-column:1/-1; width:100%; justify-self:stretch; display:block }
+  .report-marks tr td.low { color:var(--rust) }
+  .report-marks summary { padding:5px 0 }
   .overview { padding-top:18px }
   .overview span.low { width:auto; font-size:12px }
 }

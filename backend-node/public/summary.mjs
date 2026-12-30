@@ -39,3 +39,12 @@ export function summarize({ labels, rows }) {
     entries: [...groups.values()].map(item => ({ ...item, ...count(item.marks) }))
   };
 }
+
+// One register per subject per school day. Actual scheduled classes may be fewer.
+export function remainingDates(month, today, marks) {
+  if (month < today.slice(0, 7)) return 0;
+  const [year, number] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  if (month > today.slice(0, 7)) return last;
+  return last - Number(today.slice(-2)) + (marks.some(mark => mark.date === today) ? 0 : 1);
+}
