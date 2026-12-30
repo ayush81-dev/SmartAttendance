@@ -6,13 +6,16 @@ const svg = file => 'data:image/svg+xml;base64,' + Buffer.from(read(file)).toStr
 const pdfLib = fs.readFileSync(require.resolve('pdf-lib/dist/pdf-lib.min.js'), 'utf8')
   .replace(/^\/\/# sourceMappingURL=.*$/gm, '');
 const license = fs.readFileSync(require.resolve('pdf-lib/LICENSE.md'), 'utf8');
+const zipDir = path.dirname(require.resolve('@zip.js/zip.js/package.json'));
+const zipLib = fs.readFileSync(path.join(zipDir, 'dist/zip-native.min.js'), 'utf8');
+const zipLicense = fs.readFileSync(path.join(zipDir, 'LICENSE'), 'utf8');
 const style = read('styles.css').replace('campus.svg', svg('campus.svg')) + '\n' +
   '.demo {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;' +
   'color:var(--secondary);font-size:12px;border-bottom:1px solid var(--line)}' +
   '.demo button{height:32px;color:var(--accent);font-size:12px}';
 
 // All shared modules use named exports. Validate the combined scope before writing.
-const modules = ['ui.js', 'summary.mjs', 'records.mjs', 'pdf.js', 'reports.js', 'planning.js', '../checks/sample.js', 'app.js'];
+const modules = ['ui.js', 'summary.mjs', 'records.mjs', 'pdf.js', 'reports.js', 'planning.js', 'eligibility.mjs', 'academics.js', 'roster-import.js', '../checks/sample.js', 'app.js'];
 const source = modules.map(read).join('\n')
   .replace(/^import .*$/gm, '').replace(/^export /gm, '')
   .replace("const { makePdf } = await import('./pdf.js');", '')
@@ -30,7 +33,7 @@ const html = read('index.html')
   .replace('<button id="logout"', '<button hidden id="logout"')
   .replace('<main hidden>', '<main hidden><aside class="demo">Offline sample · Changes reset on reload' +
     '<button id="switch">View as student</button></aside>')
-  .replace('</body>', () => '<!-- pdf-lib\n' + license + ' -->\n' + tag(pdfLib) + tag(script) + '</body>');
+  .replace('</body>', () => '<!-- pdf-lib\n' + license + ' -->\n' + tag(pdfLib) + '<!-- zip.js\n' + zipLicense + ' -->\n' + tag(zipLib) + tag(script) + '</body>');
 const ids = [...html.split('<script>')[0].matchAll(/ id="([^"]+)"/g)].map(match => match[1]);
 if (new Set(ids).size !== ids.length) throw new Error('Duplicate preview element IDs');
 const output = path.resolve(__dirname, '../../SmartAttendance-Preview.html');

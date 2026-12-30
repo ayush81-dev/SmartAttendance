@@ -5,7 +5,12 @@ import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { showReport } from './reports.js';
 import { showPlan, reviewMark, edit, field, input, pick } from './planning.js';
 
+import { importRoster } from './roster-import.js';
+import { showLeaves, showEligibility } from './academics.js';
+
 const views = {
+  leave: { title: 'Leave requests', path: '/leave' },
+  eligibility: { title: 'Exam eligibility', path: '/eligibility' },
   timetable: { title: 'Timetable', path: '/timetable' },
   today: { title: 'Daily register', path: '/register' },
   students: { title: 'Students', path: '/students' },
@@ -36,20 +41,24 @@ function showSubjects() {
 function navigate() {
   const route = location.hash.slice(1);
   const planning = route === 'timetable';
-  view = planning ? 'timetable' : personal ? 'reports' : Object.hasOwn(views, route) ? route : 'today';
-  const title = personal && !planning ? 'My attendance' : views[view].title;
+  const academic = route === 'leave' || route === 'eligibility';
+  view = planning || academic ? route : personal ? 'reports' : Object.hasOwn(views, route) ? route : 'today';
+  const title = personal && view === 'reports' ? 'My attendance' : views[view].title;
   const reporting = view === 'reports';
   document.title = title + ' · SmartAttendance';
   el('section-name').textContent = title;
-  el('title').textContent = planning ? 'Weekly timetable' : personal ? profile.name : view === 'students' ? 'Class roster' : courseName();
+  el('title').textContent = planning ? 'Weekly timetable' : academic && personal ? (view === 'leave' ? 'My requests' : 'Attendance calculator') : personal ? profile.name : view === 'students' ? 'Class roster' : courseName();
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   el('analytics').hidden = !reporting;
   el('schedule').hidden = !planning;
-  el('register').hidden = reporting || planning;
+  el('academic').hidden = !academic;
+  el('exam-options').hidden = view !== 'eligibility';
+  el('register').hidden = reporting || planning || academic;
   el('day').hidden = view !== 'history';
+  el('import').hidden = !admin || view !== 'students';
   el('add').hidden = !admin || !['students', 'today'].includes(view);
   el('day').value = el('search').value = status = '';
   page = 0;
@@ -109,6 +118,7 @@ async function load() {
   el('empty').textContent = el('report').textContent = 'Loading records…';
   records = [];
   el('schedule').replaceChildren();
+  el('academic').replaceChildren();
   try {
     if (view === 'timetable') {
       const plan = await request('/timetable?cohortId=' + cohort.value);
@@ -117,7 +127,7 @@ async function load() {
     }
     if (!personal && !subject.value) {
       el('title').textContent = 'No subjects assigned';
-      el('empty').textContent = el('report').textContent = 'Ask an administrator to assign a subject in Timetable, then reload this page.';
+      el('empty').textContent = el('report').textContent = el('academic').textContent = 'Ask an administrator to assign a subject in Timetable, then reload this page.';
       el('count').textContent = '';
       el('prev').disabled = el('next').disabled = true;
       return;
@@ -125,9 +135,15 @@ async function load() {
     const params = new URLSearchParams();
     if (view === 'students') params.set('cohortId', cohort.value);
     if (!personal && view !== 'students') params.set('subjectId', subject.value);
+    if (view === 'eligibility') {
+      params.set('start', el('exam-from').value);
+      params.set('end', el('exam-to').value);
+    }
     if (view === 'reports') params.set('month', el('month').value);
     const data = await request(views[view].path + (params.size ? '?' + params : ''));
     if (current !== sequence) return;
+    if (view === 'leave') return showLeaves(data, profile, load);
+    if (view === 'eligibility') return showEligibility(data, personal);
     if (view === 'reports') {
       showReport(data, personal, personal ? profile.name + ' / ' + profile.roll_no : courseName() + ' / ' + cohort.selectedOptions[0].text);
       return;
@@ -254,6 +270,14 @@ function download() {
   saveFile(file, `${view}-${subject.value}-${el('day').value || el('today').dateTime}.csv`);
 }
 
+el('exam-options').onsubmit = event => { event.preventDefault(); load(); };
+el('exam-options').oninput = () => { el('academic').textContent = 'Select Calculate to update the estimate.'; sequence++; };
+el('exclude').onchange = () => el('exam-options').requestSubmit();
+el('import').onclick = () => importRoster(cohort.value, cohort.selectedOptions[0].text, () => {
+  el('search').value = status = '';
+  page = 0;
+  return load();
+});
 el('refresh').onclick = load;
 el('export').onclick = download;
 el('month').onchange = load;
@@ -398,12 +422,14 @@ async function start() {
     el('courses').hidden = personal;
     if (personal) {
       const timetableLink = el('navigation').querySelector('a[href="#timetable"]');
-      el('navigation').replaceChildren(node('a', 'My attendance'), timetableLink);
+      el('navigation').replaceChildren(node('a', 'My attendance'), timetableLink,
+        ...el('navigation').querySelectorAll('a[href="#leave"],a[href="#eligibility"]'));
       el('navigation').firstChild.href = '#reports';
       el('navigation').firstChild.prepend(icon('chart'));
     } else {
       setCourses();
     }
+    el('exam-from').max = el('exam-to').max = el('exam-to').value = profile.date;
     setDate(profile.date);
     el('month').max = el('month').value = profile.date.slice(0, 7);
     el('startup').hidden = true;

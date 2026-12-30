@@ -167,6 +167,11 @@ async function run() {
     assert.equal((await page.request.post(url + '/corrections', { data: {} })).status(), 403);
     const result = await page.request.get(url + '/report?month=' + schoolClock()().date.slice(0, 7) + '&studentId=2');
     assert.equal((await result.json()).rows.length, 1);
+    const today = schoolClock()().date;
+    await requestLeave(page, today);
+    const leave = {subjectId:1, starts:today, ends:today, reason:'Overlapping dates'};
+    assert.equal((await page.request.post(url + '/leave', {data:leave})).status(), 409);
+    assert.equal((await page.request.post(url + '/leave', {data:{...leave,status:'approved'}})).status(), 403);
     await button('Sign out').click();
     await page.getByLabel('Username').waitFor();
     await seedLayout(db);
@@ -181,6 +186,12 @@ async function run() {
     await page.getByRole('link', { name: 'Reports' }).click();
     await page.locator('.breakdown').waitFor();
     await snapshot(page, 'reports');
+    await button('General').click();
+    await approveLeave(page);
+    const exam = await (await page.request.get(url + '/eligibility?subjectId=1&end=' + today)).json();
+    assert.equal(exam.rows[0].excused, 1);
+    assert.equal(exam.rows[0].present, 1);
+    await checkClasses(page, url);
     await checkPreview(browser, errors);
     assert.deepEqual(errors, []);
   } finally {
@@ -278,6 +289,21 @@ async function checkPreview(browser, errors) {
   await page.getByRole('link', { name: 'My attendance' }).waitFor();
   await page.getByText('s.iyer · Test hall').waitFor();
   assert.equal(await page.locator('#schedule button').count(), 0);
+  await requestLeave(page, '2026-12-29');
+  await page.getByText('View as staff').click();
+  await approveLeave(page);
+  await page.getByText('View as student').click();
+  await page.getByRole('link', {name:'Eligibility'}).click();
+  await page.locator('.exam-table').waitFor();
+  await page.locator('#exclude').check();
+  await page.locator('.exam-table').waitFor();
+  await page.setViewportSize({width:375,height:840});
+  await snapshot(page, 'eligibility');
+  await page.getByText('View as staff').click();
+  await page.locator('#cohort').selectOption('2');
+  await page.getByRole('link', {name:'Students',exact:true}).click();
+  await page.getByRole('heading', {name:'Class roster'}).waitFor();
+  await importWorkbook(page);
   assert.deepEqual(requests, ['http://preview.test/']);
 }
 
@@ -321,4 +347,75 @@ async function checkCorrections(page, url, db) {
   const [[raw]] = await db.query('SELECT status, face_verified FROM attendance WHERE subject_id=1');
   assert.equal(raw.status, 'present');
   assert.equal(raw.face_verified, 1);
+}
+
+async function importWorkbook(page) {
+  const { ZipReader, ZipWriter, Uint8ArrayReader, Uint8ArrayWriter, TextWriter, TextReader } = require('@zip.js/zip.js/index-native.js');
+  const dialog = page.locator('#import-dialog');
+  await page.getByRole('button', { name: 'Import Excel' }).click();
+  const downloading = page.waitForEvent('download');
+  await dialog.getByText('Download template').click();
+  const bytes = require('node:fs').readFileSync(await (await downloading).path());
+  const reader = new ZipReader(new Uint8ArrayReader(bytes), {useWebWorkers:false});
+  const writer = new ZipWriter(new Uint8ArrayWriter(), {useWebWorkers:false});
+  for (const entry of await reader.getEntries()) {
+    let xml = await entry.getData(new TextWriter());
+    if (entry.filename.endsWith('sheet1.xml')) {
+      xml = xml.replace('</sheetData>', '<row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2" t="inlineStr"><is><t>00123</t></is></c></row></sheetData>');
+    }
+    await writer.add(entry.filename, new TextReader(xml));
+  }
+  await reader.close();
+  await writer.add('xl/sharedStrings.xml', new TextReader('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Ritu Sen</t></si></sst>'));
+  await dialog.locator('input').setInputFiles({ name:'class.xlsx', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(await writer.close()) });
+  await dialog.locator('.import-note:not(:empty)').waitFor();
+  assert.match(await dialog.locator('.import-note').innerText(), /1 ready to import/);
+  await dialog.getByText('00123').waitFor();
+  await dialog.getByRole('button', { name:'Import students' }).click();
+  await page.locator('#rows').getByText('Ritu Sen').waitFor();
+}
+
+async function checkClasses(page, url) {
+  const api = async (path,data) => page.request.post(url + path, { data });
+  await page.getByRole('button', { name:'New class', exact:true }).click();
+  await page.getByLabel('Department').fill('CSE');
+  await page.getByLabel('Semester').selectOption('5');
+  await page.getByLabel('Section', {exact:true}).fill('A');
+  await page.getByRole('button', { name:'Create class' }).click();
+  await page.getByRole('dialog').waitFor({ state:'hidden' });
+  await page.locator('#cohort option:checked[value="2"]').waitFor({state:'attached'});
+  await page.getByRole('link', {name:'Students', exact:true}).click();
+  await page.getByRole('heading', {name:'Class roster'}).waitFor();
+  await importWorkbook(page);
+  const read = async path => (await page.request.get(url + path)).json();
+  const roster = await read('/students?cohortId=2');
+  assert.equal(roster.length, 1);
+  assert.equal(roster[0].roll_no, '00123');
+  const subject = (await read('/session')).subjects.find(s => s.cohort_id === 2);
+  assert.equal((await read('/register?subjectId=' + subject.id)).rows.length, 1);
+  assert.equal((await api('/generate-qr/' + roster[0].id, {subjectId:1})).status(), 404);
+  const duplicate = {cohortId:2, preview:false, rows:[{name:'Other',roll_no:'00124'}, {name:'Existing',roll_no:'T-01'}]};
+  assert.equal((await api('/import-students',duplicate)).status(), 409);
+  assert.equal((await read('/students?cohortId=2')).length, 1);
+  const slot = {action:'save',subjectId:subject.id,weekday_no:3,starts:'09:00',ends:'09:30',room:'Annex'};
+  assert.equal((await api('/timetable',slot)).status(), 409);
+  assert.equal((await api('/timetable',{...slot,room:'C-03'})).status(), 200);
+}
+
+async function requestLeave(page, date) {
+  await page.getByRole('link', { name: 'Leave', exact: true }).click();
+  await page.getByRole('button', { name: 'Request leave' }).click();
+  await page.getByLabel('First day').fill(date);
+  await page.getByLabel('Last day').fill(date);
+  await page.getByLabel('Reason', {exact:true}).fill('College event');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await page.locator('.leave-line').getByText('Pending').waitFor();
+}
+
+async function approveLeave(page) {
+  await page.getByRole('link', { name: 'Leave', exact: true }).click();
+  await page.getByRole('button', { name:'Approve', exact:true }).click();
+  await page.getByRole('button', { name:'Approve request' }).click();
+  await page.locator('.leave-line').getByText('Approved').waitFor();
 }

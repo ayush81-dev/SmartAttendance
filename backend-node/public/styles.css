@@ -297,3 +297,48 @@ summary { cursor:pointer; color:var(--accent) }
   #cohort-picker { grid-column:1/-1 }
   #cohort { padding:0 10px }
 }
+
+/* Academic records */
+#exam-options { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; padding-bottom:22px; border-bottom:1px solid var(--line) }
+#exam-options label { margin:0; min-width:0; color:var(--secondary); font-size:12px }
+#exam-options input { height:37px; margin-top:4px; font-size:13px; color:var(--ink) }
+#exam-options button { width:auto; margin:0; height:37px; font-size:13px }
+#threshold { width:90px }
+#exam-options .exclude { display:flex; width:100%; gap:8px; align-items:center; font-weight:500; font-size:13px }
+#exam-options #exclude { margin:0; width:16px; height:16px; accent-color:var(--accent) }
+.exam-summary { padding:20px 0; font-weight:550 }
+.exam-table td:last-child { width:30% }
+#academic .plan-tools { justify-content:flex-start; gap:10px; flex-wrap:wrap }
+#academic .plan-tools p { margin-right:auto }
+.leave-line { display:flex; flex-wrap:wrap; justify-content:space-between; gap:16px; padding:22px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.leave-period,.decision small { display:block; margin:4px 0 9px; font-size:13px; color:var(--secondary) }
+.decision { text-align:right; margin-left:auto }
+.decision .times { margin-top:10px; gap:6px }
+.approved { color:var(--teal) }
+.rejected { color:var(--rust) }
+.pending { color:#805219 }
+#import-dialog { width:min(92%,540px) }
+#import-dialog > button { margin:12px 0 20px }
+#import-dialog label { display:block; font-weight:600 }
+#import-dialog input { display:block; margin:10px 0; padding:7px; width:100%; height:auto; font-weight:400 }
+.import-note { margin:15px 0; font-size:13px }
+.sheet-preview { max-height:32dvh; overflow:auto; margin-bottom:18px }
+.sheet-preview td { height:36px }
+@media (max-width:950px) {
+  header { gap:9px }
+  nav { flex-wrap:wrap; justify-content:flex-start; gap:4px }
+  nav a { padding:7px 8px; font-size:12px }
+  #cohort-picker { grid-row:2 }
+}
+@media (max-width:540px) {
+  #exam-options { gap:10px }
+  #exam-options label { flex:1 0 43% }
+  #exam-options .exclude { flex-basis:100% }
+  #exam-options button { flex:1 }
+  #threshold { width:100% }
+  #exam-options input { padding:0 6px }
+  .exam-table th:last-child { white-space:normal }
+  .leave-line>div:first-child { width:100% }
+  .decision { display:flex; align-items:center; gap:6px; text-align:left; justify-content:space-between; width:100% }
+  .decision .times { margin:0 }
+}

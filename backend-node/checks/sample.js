@@ -15,6 +15,7 @@ const slots = [[1,1],[1,2],[2,3],[3,1],[3,2],[3,3],[4,1],[4,3],[5,2]].map(([week
 }));
 let nextSlot = slots.length + 1;
 const revisions = [];
+const sampleLeaves = [];
 const sampleClass = id => subjects.find(s => s.id === id)?.cohort_id;
 const sampleRoster = course => students.filter(s => s.cohort_id === sampleClass(course));
 function samplePlan(body, group = 1) {
@@ -133,6 +134,42 @@ async function request(path, body) {
     }
     case '/register': return getRegister(course);
     case '/report': return getReport(course, params.get('month'));
+    case '/import-students': {
+      const rolls = new Set(students.map(s => s.roll_no));
+      const rows = body.rows.map(row => {
+        const name = row.name?.trim();
+        const roll_no = row.roll_no?.trim().toUpperCase();
+        if (!name || name.length > 100 || !roll_no || !/^[A-Z0-9][A-Z0-9._/-]{0,39}$/.test(roll_no) || rolls.has(roll_no)) {
+          throw new Error('Check names and duplicate or invalid roll numbers.');
+        }
+        rolls.add(roll_no);
+        return { name, roll_no };
+      });
+      if (body.preview) return { rows };
+      for (const row of rows) students.push({ ...row, id: students.length + 1, cohort_id: Number(body.cohortId), registered: false });
+      return { added: rows.length };
+    }
+    case '/leave': {
+      if (!body) return sampleLeaves.filter(l => asStudent || l.subject_id === course);
+      if (asStudent) {
+        if (body.starts > body.ends || body.reason.trim().length < 3) throw new Error('Check leave dates and reason.');
+        if (sampleLeaves.some(l => l.subject_id === course && l.status !== 'rejected' &&
+            l.starts <= body.ends && l.ends >= body.starts)) throw new Error('Dates overlap an existing request.');
+        sampleLeaves.unshift({ ...body, id: sampleLeaves.length + 1, name: student.name, roll_no: student.roll_no,
+          subject_id: course, subject: subjects.find(s => s.id === course).name, status: 'pending' });
+      } else {
+        const item = sampleLeaves.find(l => l.id === body.id);
+        Object.assign(item, { status: body.status, reviewer: 'A. Mehta', decided_at: sampleDate });
+      }
+      return;
+    }
+    case '/eligibility': {
+      const data = getReport(course, '');
+      data.rows = data.rows.filter(r => r.date >= params.get('start') && r.date <= params.get('end'))
+        .map(r => ({ ...r, excused: r.student === student.id && sampleLeaves.some(l =>
+          l.subject_id === r.course && l.status === 'approved' && l.starts <= r.date && l.ends >= r.date) }));
+      return data;
+    }
     case '/students': return students.filter(s => s.cohort_id === Number(params.get('cohortId'))).sort((a, b) => a.name.localeCompare(b.name));
     case '/attendance':
       return historyRows.filter(row => row.course === course &&

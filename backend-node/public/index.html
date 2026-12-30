@@ -6,6 +6,7 @@
   <title>Daily register · SmartAttendance</title>
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="styles.css">
+  <script defer src="/vendor/zip.js"></script>
   <script defer src="/vendor/jsQR.js"></script>
   <script type="module" src="app.js"></script>
 </head>
@@ -22,6 +23,8 @@
       <a href="#students"><svg><use href="icons.svg#people"/></svg>Students</a>
       <a href="#history"><svg><use href="icons.svg#history"/></svg>History</a>
       <a href="#timetable"><svg><use href="icons.svg#date"/></svg>Timetable</a>
+      <a href="#leave"><svg><use href="icons.svg#leave"/></svg>Leave</a>
+      <a href="#eligibility"><svg><use href="icons.svg#exam"/></svg>Eligibility</a>
       <a href="#reports"><svg><use href="icons.svg#chart"/></svg>Reports</a>
     </nav>
     <div id="courses">
@@ -46,12 +49,21 @@
         <a id="today-slot" href="#timetable" hidden></a>
       </div>
       <div class="actions">
+        <button id="import" hidden>Import Excel</button>
         <button id="add" hidden><svg><use href="icons.svg#plus"/></svg>Add student</button>
         <button id="finish" hidden>Close class</button>
         <button id="scan" class="primary"><svg><use href="icons.svg#scan"/></svg>Scan QR</button>
       </div>
     </div>
     <div id="error" class="error" role="alert" hidden></div>
+    <form id="exam-options" hidden>
+      <label>From<input type="date" id="exam-from" min="2000-01-01"></label>
+      <label>Through<input type="date" id="exam-to" min="2000-01-01" required></label>
+      <label>Target (%)<input type="number" min="1" max="100" step="1" value="75" id="threshold" required></label>
+      <button class="primary">Calculate</button>
+      <label class="exclude"><input id="exclude" type="checkbox">Exclude absences covered by approved leave</label>
+    </form>
+    <section id="academic" aria-live="polite" hidden></section>
     <section id="schedule" aria-label="Weekly timetable" hidden></section>
     <section id="summary" aria-label="Today's attendance">
       <div class="summary-info">
@@ -122,6 +134,7 @@
     <p id="class-note"></p>
     <div class="actions"><button id="cancel-class">Cancel</button><button class="primary" id="confirm-class">Confirm</button></div>
   </dialog>
+  <dialog id="import-dialog" aria-labelledby="import-title"></dialog>
   <dialog id="editor" aria-labelledby="editor-title">
     <div class="dialog-head">
       <h2 id="editor-title"></h2>
