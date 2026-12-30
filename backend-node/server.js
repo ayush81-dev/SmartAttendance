@@ -11,7 +11,8 @@ async function start() {
     await checkSchema(db);
     const app = createApp({ db, clock });
     const port = Number(process.env.PORT || 3000);
-    app.listen(port, '127.0.0.1', error => {
+    const host = process.env.CONTAINER_MODE === '1' ? '0.0.0.0' : '127.0.0.1';
+    app.listen(port, host, error => {
       if (error) {
         console.error('Could not open server port:', error.code);
         process.exitCode = 1;

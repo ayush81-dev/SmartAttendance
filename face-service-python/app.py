@@ -2,14 +2,16 @@
 import base64
 import binascii
 import io
+import os
 
 import face_recognition
 import numpy as np
 from flask import Flask, jsonify, request
 from PIL import Image
 
+container = os.getenv("CONTAINER_MODE") == "1"
 app = Flask(__name__)
-app.config.update(MAX_CONTENT_LENGTH=4 * 1024 * 1024, TRUSTED_HOSTS=["127.0.0.1", "localhost"])
+app.config.update(MAX_CONTENT_LENGTH=4 * 1024 * 1024, TRUSTED_HOSTS=["127.0.0.1", "localhost"] + (["face"] if container else []))
 
 
 class CaptureError(ValueError):
@@ -79,6 +81,11 @@ def movement_matches(baseline, eyes, mouth):
             and mouth[2] >= gap + 0.16 and min(mouth[:2]) >= 0.16)
 
 
+@app.get("/health")
+def health():
+    return jsonify(ready=True)
+
+
 @app.post("/encode")
 def encode():
     return jsonify(encoding=capture(request.get_json()).tolist())
@@ -108,4 +115,4 @@ def verify_face():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5001, debug=False, use_reloader=False)
+    app.run(host="0.0.0.0" if container else "127.0.0.1", port=5001, debug=False, use_reloader=False)

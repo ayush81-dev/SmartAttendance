@@ -1,0 +1,56 @@
+name: smartattendance
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: register
+      MYSQL_USER: classroom
+      MYSQL_PASSWORD: ${CLASSROOM_PASSWORD:?Run sh classroom.sh start}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - records:/var/lib/mysql
+      - ./backend-node/schema.sql:/docker-entrypoint-initdb.d/01-register.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -uclassroom -D register -e 'SELECT id FROM accounts LIMIT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 35
+    networks: [classroom]
+  face:
+    build: ./face-service-python
+    environment:
+      CONTAINER_MODE: "1"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [classroom]
+  register:
+    build: ./backend-node
+    environment:
+      CONTAINER_MODE: "1"
+      DB_HOST: db
+      DB_USER: classroom
+      DB_PASSWORD: ${CLASSROOM_PASSWORD:?Run sh classroom.sh start}
+      DB_NAME: register
+      ATTENDANCE_TZ: ${ATTENDANCE_TZ:-Asia/Kolkata}
+    ports:
+      - "127.0.0.1:${REGISTER_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      face:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login.html').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks: [classroom, web]
+volumes:
+  records:
+networks:
+  classroom:
+    internal: true
+  web:

@@ -1,4 +1,5 @@
 const { RequestError } = require('./register');
+const faceHost = process.env.CONTAINER_MODE === '1' ? 'face' : '127.0.0.1';
 
 async function callFaceService(path, payload) {
   const images = path === 'encode' ? [payload.image] : payload.frames;
@@ -8,7 +9,7 @@ async function callFaceService(path, payload) {
   }
   let result, response;
   try {
-    response = await fetch('http://127.0.0.1:5001/' + path, {
+    response = await fetch(`http://${faceHost}:5001/` + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
