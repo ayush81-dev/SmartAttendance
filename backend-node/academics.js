@@ -152,4 +152,4 @@ async function changeLeave(db, account, body, now) {
   });
 }
 
-module.exports = { cohortDetails, saveCohort, sessionData, normalizeRoster, importStudents, validDate, leaveDetails, leaves, changeLeave };
+module.exports = { transaction, cohortDetails, saveCohort, sessionData, normalizeRoster, importStudents, validDate, leaveDetails, leaves, changeLeave };

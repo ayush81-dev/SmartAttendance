@@ -1,6 +1,6 @@
 const { randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
-const { RequestError } = require('./register');
+const { RequestError, studentId, subjectId } = require('./register');
 
 const { recoveryCodes, rateLimit } = require('./recovery');
 const derive = promisify(scrypt);
@@ -45,7 +45,7 @@ function installSessions(app, db, now = Date.now) {
     const name = username(req.body?.username);
     if (typeof password !== 'string' || password.length < 12 || password.length > 128) throw invalid();
     const [[account]] = await db.execute(
-      'SELECT id, username, role, password_hash, revision FROM accounts WHERE username = ?', [name]);
+      'SELECT id, username, role, password_hash, revision FROM accounts WHERE username = ? AND active=1', [name]);
     const saved = account?.password_hash || '0'.repeat(32) + ':' + '0'.repeat(128);
     const supplied = await hashPassword(password, saved.split(':')[0]);
     if (supplied.length !== saved.length || !timingSafeEqual(Buffer.from(saved), Buffer.from(supplied)) || !account) {
@@ -71,7 +71,7 @@ function installSessions(app, db, now = Date.now) {
     if (!record) throw invalidCode;
     const hash = await hashPassword(password);
     const [result] = await db.execute(`UPDATE accounts SET password_hash=?, revision=revision+1
-      WHERE id=? AND revision=? AND role IN ('teacher','student')`, [hash, record.id, record.revision]);
+      WHERE id=? AND revision=? AND active=1 AND role IN ('teacher','student')`, [hash, record.id, record.revision]);
     if (!result.affectedRows) throw invalidCode;
     res.json({ changed: true });
   });
@@ -87,7 +87,7 @@ function installSessions(app, db, now = Date.now) {
     const session = sessions.get(key);
     if (session && session.until > now()) {
       const [[account]] = await db.execute(
-        'SELECT id, username, role, student_id FROM accounts WHERE id = ? AND revision = ?', [session.id, session.revision]);
+        'SELECT id, username, role, student_id FROM accounts WHERE id = ? AND revision = ? AND active=1', [session.id, session.revision]);
       if (account) {
         req.staff = account;
         req.sessionRevision = session.revision;
@@ -99,7 +99,7 @@ function installSessions(app, db, now = Date.now) {
     throw new RequestError(401, 'Sign in to access the register.');
   });
 
-  // Recheck credentials before either recovery or export on a shared workstation.
+  // Recheck credentials for sensitive actions on the shared workstation.
   app.use('/admin/private', adminOnly, async (req, res, next) => {
     adminAttempt();
     const [[admin]] = await db.execute(`SELECT password_hash FROM accounts
@@ -112,10 +112,38 @@ function installSessions(app, db, now = Date.now) {
     next();
   });
 
+  app.post('/admin/private/student-access', async (req, res) => {
+    const { action, student, cohortId } = req.body;
+    const id = studentId(student?.id);
+    const name = username(req.body.username);
+    const identity = [id, subjectId(cohortId), student.roll_no];
+    if (action === 'create') {
+      // The generated secret is discarded. The student chooses a password with a one-time code.
+      const hash = await hashPassword(randomBytes(32).toString('base64url'));
+      try {
+        const [result] = await db.execute(`INSERT INTO accounts (username,role,student_id,password_hash)
+          SELECT ?, 'student', id, ? FROM students WHERE id=? AND cohort_id=? AND roll_no=?`, [name,hash,...identity]);
+        if (!result.affectedRows) throw new RequestError(409, 'Student changed. Reload the roster.');
+        return res.json(codes.issue({ id: result.insertId, revision: 1 }));
+      } catch (error) {
+        if (error.code === 'ER_DUP_ENTRY') throw new RequestError(409, 'Username or student already linked to an account.');
+        throw error;
+      }
+    }
+    if (!['suspend','resume'].includes(action)) throw new RequestError(400, 'Choose an account action.');
+    const active = action === 'resume' ? 1 : 0;
+    const [result] = await db.execute(`UPDATE accounts a JOIN students s ON s.id=a.student_id
+      SET a.active=?, a.revision=a.revision+1
+      WHERE s.id=? AND s.cohort_id=? AND s.roll_no=? AND a.username=? AND a.role='student' AND a.active<>?`,
+    [active,...identity,name,active]);
+    if (!result.affectedRows) throw new RequestError(409, 'Account changed. Reload the roster.');
+    res.json({ active });
+  });
+
   app.post('/admin/private/recovery', async (req, res) => {
     const target = username(req.body.username);
     const [[account]] = await db.execute(`SELECT id, revision FROM accounts
-      WHERE username=? AND role IN ('teacher','student')`, [target]);
+      WHERE username=? AND active=1 AND role IN ('teacher','student')`, [target]);
     if (!account) throw new RequestError(404, 'Choose an existing student or teacher username.');
     res.json(codes.issue(account));
   });

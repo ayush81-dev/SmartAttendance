@@ -103,7 +103,7 @@ async function run() {
     assert.equal(await button('Add student').count(), 0);
     assert.equal((await page.request.get(url + '/admin/overview?cohortId=1')).status(), 403);
     assert.equal(await page.getByRole('link',{name:'Overview'}).count(), 0);
-    for (const path of ['/admin/private/recovery', '/admin/private/backup']) {
+    for (const path of ['/admin/private/recovery', '/admin/private/backup', '/admin/private/student-access', '/admin/students']) {
       assert.equal((await page.request.post(url + path, { data: {adminPassword:password} })).status(), 403);
     }
     assert.equal((await page.request.post(url + '/subjects', { data: { name: 'Other' } })).status(), 403);
@@ -216,6 +216,7 @@ async function run() {
     await checkClasses(page, url);
     await checkBackup(page, url, db, password);
     await checkRecovery(page, url, browser, password);
+    await require('./students.cjs')(page, browser, url, password);
     await checkPreview(browser, errors);
     await checkInstallation(errors);
     assert.deepEqual(errors, []);

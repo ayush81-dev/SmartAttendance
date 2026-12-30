@@ -29,7 +29,7 @@ test('recovery throttling expires independently of sign-in', () => {
   attempt();
 });
 
-const example = { format: 'SmartAttendance/1', created: new Date().toISOString(), tables: {
+const example = { format: 'SmartAttendance/2', created: new Date().toISOString(), tables: {
   cohorts: [{ id: 1, department: 'Synthetic department', semester: 2, section: 'A' }],
   students: [], accounts: [], subjects: [], timetable: [], class_days: [], class_members: [],
   attendance: [], corrections: [], leave_requests: []
@@ -58,4 +58,15 @@ test('restore refuses a populated database before executing any schema statement
   }) };
   await assert.rejects(restore(db, example), /empty database/);
   assert.deepEqual(statements, ['SHOW TABLES']);
+});
+
+test('an older backup restores existing accounts as active and new backups preserve suspension', async () => {
+  const account = { id:1, username:'learner', role:'student', student_id:1, password_hash:'fictional', revision:1 };
+  const data = { ...example, format:'SmartAttendance/1', tables:{...example.tables, accounts:[account]} };
+  const pass = 'fictional archive password';
+  const legacy = await decode(await archive(data, pass), pass);
+  assert.equal(legacy.tables.accounts[0].active, 1);
+  legacy.tables.accounts[0].active = 0;
+  const current = await decode(await archive(legacy, pass), pass);
+  assert.equal(current.tables.accounts[0].active, 0);
 });

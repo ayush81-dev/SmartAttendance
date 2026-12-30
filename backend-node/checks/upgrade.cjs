@@ -15,7 +15,7 @@ async function run() {
       FOREIGN KEY (student_id) REFERENCES students(id))`);
     await db.query("INSERT INTO students VALUES (1, 'sample')");
     await db.query("INSERT INTO attendance VALUES (1, '2026-01-01', '08:00:00')");
-    const sql = ['upgrade.sql', 'phase3.sql', 'phase4.sql', 'phase5.sql'].map(file => readFileSync(file, 'utf8')).join('\n').replace(/^--.*$/gm, '');
+    const sql = ['upgrade.sql', 'phase3.sql', 'phase4.sql', 'phase5.sql', 'phase9.sql'].map(file => readFileSync(file, 'utf8')).join('\n').replace(/^--.*$/gm, '');
     for (const statement of sql.split(';')) {
       if (statement.trim()) await db.query(statement);
     }

@@ -7,7 +7,7 @@ const path = require('node:path');
 const columns = {
   cohorts: 'id department semester section',
   students: 'id name roll_no face_encoding created_at cohort_id',
-  accounts: 'id username role student_id password_hash revision',
+  accounts: 'id username role student_id password_hash revision active',
   subjects: 'id name teacher_id cohort_id',
   timetable: 'id subject_id weekday_no starts ends room',
   class_days: 'id subject_id date closed_by',
@@ -17,12 +17,16 @@ const columns = {
   leave_requests: 'id student_id subject_id starts ends reason status requested_at decided_by decided_at'
 };
 const tables = Object.keys(columns);
-const format = 'SmartAttendance/1';
+const format = 'SmartAttendance/2';
 const limit = 32 * 1024 * 1024;
 const fileName = 'register.json';
 const options = { useWebWorkers: false };
 
 function validateBackup(data) {
+  // Older backups predate access suspension. Every account was active.
+  if (data?.format === 'SmartAttendance/1' && Array.isArray(data.tables?.accounts)) {
+    data = { ...data, format, tables: { ...data.tables, accounts: data.tables.accounts.map(row => ({ ...row, active: 1 })) } };
+  }
   if (data?.format !== format || typeof data.created !== 'string' || !Number.isFinite(Date.parse(data.created)) ||
       new Date(data.created).toISOString() !== data.created ||
       !data.tables || Object.keys(data.tables).length !== tables.length) {
@@ -36,6 +40,7 @@ function validateBackup(data) {
       throw new Error('Invalid table in backup: ' + table);
     }
   }
+  if (data.tables.accounts.some(row => ![0,1].includes(row.active))) throw new Error('Invalid account state.');
   return data;
 }
 
@@ -99,7 +104,7 @@ async function decode(bytes, password) {
 }
 
 async function restore(db, data) {
-  validateBackup(data);
+  data = validateBackup(data);
   const conn = await db.getConnection();
   try {
     const [existing] = await conn.query('SHOW TABLES');

@@ -37,6 +37,9 @@ async function setClosed(db, actor, date, body, account) {
       id = result.insertId;
     }
     if (!body.closed) {
+      const [[moved]] = await conn.execute(`SELECT m.student_id FROM class_members m JOIN students s ON s.id=m.student_id
+        WHERE m.class_id=? AND s.cohort_id<>(SELECT cohort_id FROM subjects WHERE id=?) LIMIT 1`, [id,subject]);
+      if (moved) throw new RequestError(409, 'This roster includes transferred students. Make corrections in History.');
       const [[correction]] = await conn.execute('SELECT id FROM corrections WHERE class_id = ? LIMIT 1', [id]);
       if (correction) throw new RequestError(409, 'This class has corrections. Make further changes in History.');
     }
@@ -108,9 +111,15 @@ async function report(db, account, query, exam = false) {
     SELECT ${field} AS id, d.date, a.time, c.id IS NOT NULL AS corrected, ${effective} AS present ${leave} ${marks}
     WHERE d.closed_by IS NOT NULL AND d.date >= ? AND d.date ${exam ? '<=' : '<'} ? AND ${scope}
     ORDER BY d.date, id`, [start, end, key]);
+  // Keep transferred students and former subjects visible only for periods with their own marks.
+  const prior = [...new Set(rows.map(row => row.id))];
   const [labels] = await db.query(personal
-    ? 'SELECT id, name FROM subjects WHERE cohort_id=(SELECT cohort_id FROM students WHERE id=?) ORDER BY name'
-    : 'SELECT id, name, roll_no FROM students WHERE cohort_id=(SELECT cohort_id FROM subjects WHERE id=?) ORDER BY name, id', [key]);
+    ? `SELECT b.id, IF(b.cohort_id=me.cohort_id, b.name,
+          CONCAT(b.name, ' · ', c.department, ' Sem ', c.semester, ' ', c.section)) AS name
+       FROM subjects b JOIN cohorts c ON c.id=b.cohort_id JOIN students me ON me.id=?
+       WHERE b.cohort_id=me.cohort_id ${prior.length ? 'OR b.id IN (?)' : ''} ORDER BY name, b.id`
+    : `SELECT id, name, roll_no FROM students WHERE cohort_id=(SELECT cohort_id FROM subjects WHERE id=?)
+       ${prior.length ? 'OR id IN (?)' : ''} ORDER BY name, id`, prior.length ? [key,prior] : [key]);
   if (personal || exam || query.compare !== '1') return { rows, labels };
 
   // Aggregate only visible subjects in the selected class. No other rosters leave MySQL.

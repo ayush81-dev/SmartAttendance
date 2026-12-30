@@ -32,6 +32,12 @@ async function checkSchema(db) {
       throw new Error(`Missing unique index on ${table} (${columns}). See README setup.`);
     }
   }
+  try {
+    await db.query('SELECT active FROM accounts LIMIT 0');
+  } catch (err) {
+    if (err.code === 'ER_BAD_FIELD_ERROR') throw new Error('Student access controls require phase9.sql. Follow the README upgrade steps.');
+    throw err;
+  }
 }
 
 module.exports = { connect, checkSchema };

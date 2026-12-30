@@ -35,6 +35,9 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
   sessions(app, db);
   require('./backup').installBackup(app, db, adminOnly);
 
+  app.post('/admin/students', adminOnly, async (req, res) =>
+    res.json(await require('./students').manageStudents(db, req.body || {}, clock().date)));
+
   app.get('/admin/overview', adminOnly, async (req, res) => res.json(await overview(db, req.query.cohortId, clock())));
   app.get('/session', async (req, res) => res.json(await sessionData(db, req.staff, clock().date)));
   app.post('/cohorts', adminOnly, async (req, res) => res.json(await saveCohort(db, req.body || {})));
@@ -116,8 +119,11 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
       if (!assigned) throw new RequestError(403, 'Ask your administrator to assign a subject.');
     }
     const [rows] = await db.query(`
-      SELECT id, name, roll_no, created_at, face_encoding IS NOT NULL AS registered
-      FROM students WHERE cohort_id = ? ORDER BY name, id`, [cohort]);
+      SELECT s.id, s.name, s.roll_no, s.created_at, s.face_encoding IS NOT NULL AS registered
+        ${req.staff.role === 'admin' ? ', a.username, a.active' : ''}
+      FROM students s
+        ${req.staff.role === 'admin' ? "LEFT JOIN accounts a ON a.student_id=s.id AND a.role='student'" : ''}
+      WHERE s.cohort_id = ? ORDER BY s.name, s.id`, [cohort]);
     res.json(rows);
   });
 
@@ -133,8 +139,8 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
       LEFT JOIN class_days d ON d.date = ? AND d.subject_id = ?
       LEFT JOIN class_members m ON m.class_id = d.id AND m.student_id = s.id
       ${latest}
-      WHERE (d.closed_by IS NULL OR m.student_id IS NOT NULL)
-        AND s.cohort_id = (SELECT cohort_id FROM subjects WHERE id = ?)
+      WHERE (d.closed_by IS NOT NULL AND m.student_id IS NOT NULL)
+         OR (d.closed_by IS NULL AND s.cohort_id = (SELECT cohort_id FROM subjects WHERE id = ?))
       ORDER BY s.roll_no, s.id`, [date, course, date, course, course]);
     const [[meeting]] = await db.execute(`
       SELECT LEFT(t.starts,5) AS starts, LEFT(t.ends,5) AS ends, t.room, a.username AS teacher
@@ -178,7 +184,7 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
   });
 
   app.post('/resolve-qr', async (req, res) => {
-    const { name, roll_no } = await student(scannedPass(req).id);
+    const { name, roll_no } = await student(scannedPass(req).id, subjectId(req.body.subjectId));
     res.json({ name, roll_no });
   });
 
@@ -187,7 +193,7 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
     const pass = scannedPass(req);
     const { id } = pass;
     const actions = passes.take(pass, challengeId);
-    const row = await student(id);
+    const row = await student(id, pass.subject);
     if (!row.face_encoding) throw new RequestError(409, 'Register the student’s face first.');
     await face.verify(frames, row.face_encoding, actions);
     // Recheck after inference, which can overlap another scan, expiry or pass replacement.
@@ -195,6 +201,8 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
     const { date, time } = clock();
     await withClass(db, pass.subject, date, async (conn, day) => {
       if (day?.closed_by) throw new RequestError(409, 'Class closed. Reopen it before scanning.');
+      const [[current]] = await conn.execute('SELECT id FROM students WHERE id=? AND cohort_id=(SELECT cohort_id FROM subjects WHERE id=?)', [id, pass.subject]);
+      if (!current) throw new RequestError(409, 'Student moved. Refresh the register.');
       try {
         await conn.execute(`
           INSERT INTO attendance (student_id, subject_id, recorded_by, date, time, qr_verified, face_verified, status)
