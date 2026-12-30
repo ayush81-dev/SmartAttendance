@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Sign in · SmartAttendance</title>
+  <meta name="theme-color" content="#112d36">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/app-192.png">
+  <script defer src="/install.js"></script>
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="login.js"></script>
@@ -13,6 +17,8 @@
     <section class="identity">
       <div class="brand"><img src="mark.svg" alt="" width="39" height="39">SmartAttendance</div>
       <p>Attendance register</p>
+      <button id="install" type="button" hidden><svg aria-hidden="true"><use href="icons.svg#download"/></svg>Install app</button>
+      <p id="install-help" role="status" hidden>Open the browser menu to install SmartAttendance.</p>
     </section>
     <form id="login">
       <h1>Sign in</h1>

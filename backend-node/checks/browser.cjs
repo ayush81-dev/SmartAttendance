@@ -208,6 +208,7 @@ async function run() {
     await checkBackup(page, url, db, password);
     await checkRecovery(page, url, browser, password);
     await checkPreview(browser, errors);
+    await checkInstallation(browser, errors);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
@@ -261,7 +262,7 @@ async function checkPreview(browser, errors) {
   await page.goto('http://preview.test/');
   await page.locator('.lesson-line').first().waitFor();
   assert.equal(await page.locator('.lesson-line').count(), 3);
-  for (const width of [1366,375]) {
+  for (const width of [1366,320,375]) {
     await page.setViewportSize({width,height:900});
     await snapshot(page, 'dashboard' + width);
   }
@@ -285,7 +286,13 @@ async function checkPreview(browser, errors) {
   assert.equal((await download).suggestedFilename(), 'attendance-2026-12.pdf');
   await page.setViewportSize({ width: 375, height: 820 });
   await snapshot(page, 'student');
+  assert.equal(await page.getByRole('navigation').getByRole('link').count(), 4);
+  await page.getByRole('link', {name:'Timetable'}).click();
+  await page.locator('#schedule').waitFor();
+  await page.getByRole('link', {name:'My attendance'}).click();
+  await page.locator('#report tbody tr').first().waitFor();
   await page.getByText('View as staff').click();
+  await page.getByRole('link', {name:'Daily register'}).click();
   await page.getByText('Reopen class').waitFor();
   await page.locator('#scan').waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: 'Students', exact: true }).click();
@@ -300,7 +307,9 @@ async function checkPreview(browser, errors) {
   await page.getByText('Verified on classroom sheet').waitFor();
   await page.getByRole('button', { name: 'Close editor' }).click();
   await snapshot(page, 'history-mobile');
-  await page.getByRole('link', { name: 'Timetable' }).click();
+  await page.getByRole('button', {name:'More',exact:true}).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Timetable' }).click();
+  assert.equal(await page.locator('#more-menu').isVisible(), false);
   await page.getByRole('button', { name: 'Add class time' }).click();
   await page.getByLabel('Day of week').selectOption('6');
   await page.getByLabel('Room (optional)').fill('Test hall');
@@ -508,4 +517,43 @@ async function checkRecovery(page, url, browser, password) {
   assert.equal((await learner.request.post(url + '/login', {data:{username,password}})).status(), 401);
   assert.equal((await learner.request.post(url + '/login', {data:{username,password:updated}})).status(), 200);
   await learner.close();
+}
+
+// Stop only this disposable server so the installed worker experiences a real outage.
+async function checkInstallation(browser, errors) {
+  const server = createApp({}).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const port = server.address().port;
+  const url = 'http://127.0.0.1:' + port;
+  const page = await browser.newPage({ viewport: { width: 375, height: 820 } });
+  page.setDefaultTimeout(10000);
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.goto(url + '/login.html');
+    await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
+    await page.reload();
+    assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)));
+    const cdp = await page.context().newCDPSession(page);
+    const manifest = await cdp.send('Page.getAppManifest');
+    assert.deepEqual(manifest.errors.filter(e => e.critical), []);
+    assert.equal(JSON.parse(manifest.data).display, 'standalone');
+    assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
+    await snapshot(page, 'signin-mobile');
+    await new Promise(resolve => server.close(resolve));
+    const response = await page.goto(url + '/');
+    assert.equal(response.status(), 503);
+    assert.equal(response.fromServiceWorker(), true);
+    await page.getByRole('heading', {name:'Register unavailable'}).waitFor();
+    assert.equal(await page.locator('input').count(), 0);
+    assert.deepEqual(await page.evaluate(() => caches.keys()), []);
+    await snapshot(page, 'server-stopped');
+    server.listen(port, '127.0.0.1');
+    await once(server, 'listening');
+    await page.getByRole('link', {name:'Try again'}).click();
+    await page.getByLabel('Username').waitFor();
+    assert.equal(await page.evaluate(async () => (await fetch('/session')).status), 401);
+  } finally {
+    await page.close();
+    server.close();
+  }
 }

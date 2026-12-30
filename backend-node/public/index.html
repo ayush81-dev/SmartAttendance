@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Daily register · SmartAttendance</title>
+  <meta name="theme-color" content="#112d36">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/app-192.png">
+  <script defer src="/install.js"></script>
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="styles.css">
   <script defer src="/vendor/zip.js"></script>
@@ -20,19 +24,22 @@
     </div>
     <nav id="navigation" aria-label="Workspace">
       <a id="admin-link" href="#overview" hidden><svg><use href="icons.svg#overview"/></svg>Overview</a>
-      <a href="#today"><svg><use href="icons.svg#book"/></svg>Daily register</a>
+      <a href="#today" aria-label="Daily register"><svg><use href="icons.svg#book"/></svg><span><span class="long-label">Daily </span>Register</span></a>
       <a href="#students"><svg><use href="icons.svg#people"/></svg>Students</a>
       <a href="#history"><svg><use href="icons.svg#history"/></svg>History</a>
       <a href="#timetable"><svg><use href="icons.svg#date"/></svg>Timetable</a>
       <a href="#leave"><svg><use href="icons.svg#leave"/></svg>Leave</a>
       <a href="#eligibility"><svg><use href="icons.svg#exam"/></svg>Eligibility</a>
       <a href="#reports"><svg><use href="icons.svg#chart"/></svg>Reports</a>
+      <button id="more" aria-haspopup="dialog" aria-controls="more-menu"><svg aria-hidden="true"><use href="icons.svg#more"/></svg>More</button>
     </nav>
     <div id="courses">
       <div class="course-heading">Subjects<button id="new-subject" aria-label="New subject" title="New subject" hidden><svg><use href="icons.svg#plus"/></svg></button></div>
       <div id="course-list"></div>
       <label class="mobile-subject">Subject<select id="subject"></select></label>
     </div>
+    <button id="install" type="button" hidden><svg aria-hidden="true"><use href="icons.svg#download"/></svg>Install app</button>
+    <p id="install-help" role="status" hidden>Open the browser menu to install SmartAttendance.</p>
     <div class="account">
       <span id="initial"></span><div><strong id="staff"></strong><span id="role"></span></div>
       <button id="logout" aria-label="Sign out" title="Sign out"><svg><use href="icons.svg#exit"/></svg></button>
@@ -157,6 +164,13 @@
     <p id="notice-note"></p>
     <output id="issued-code" hidden></output>
     <form method="dialog"><button class="primary">Done</button></form>
+  </dialog>
+  <dialog id="more-menu" aria-labelledby="more-title">
+    <div class="dialog-head">
+      <h2 id="more-title">More</h2>
+      <button aria-label="Close menu"><svg><use href="icons.svg#close"/></svg></button>
+    </div>
+    <div id="more-links"></div>
   </dialog>
   <div role="status" id="toast" hidden></div>
 </body>

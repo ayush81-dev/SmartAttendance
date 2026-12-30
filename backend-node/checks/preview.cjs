@@ -26,6 +26,7 @@ const script = "'use strict';\n(() => {\n" + source + '\n})();';
 new (require('node:vm').Script)(script);
 const tag = code => '<script>' + code.replace(/<\/script/gi, '<\\/script') + '\n</script>';
 const html = read('index.html')
+  .replace(/  <link rel="(manifest|apple-touch-icon)"[^>]*>\n/g, '')
   .replaceAll('mark.svg', svg('mark.svg')).replaceAll('icons.svg#', '#icon-')
   .replace('<link rel="stylesheet" href="styles.css">', () => '<style>' + style + '</style>')
   .replace(/<script .*?<\/script>/g, '')

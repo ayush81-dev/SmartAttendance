@@ -40,7 +40,30 @@ function showSubjects() {
   el('course-list').replaceChildren(...buttons);
 }
 
+const moreMenu = el('more-menu');
+moreMenu.querySelector('button').onclick = () => moreMenu.close();
+el('more-links').onclick = event => {
+  if (event.target.closest('a')) moreMenu.close();
+};
+const narrowScreen = matchMedia('(max-width: 760px)');
+narrowScreen.addEventListener('change', () => moreMenu.close());
+
+function setupNavigation() {
+  const nav = el('navigation');
+  nav.classList.toggle('personal', personal);
+  if (personal) return;
+  // Keep the first four destinations within thumb reach, in desktop order.
+  const links = Array.from(nav.querySelectorAll('a:not([hidden])'));
+  links.forEach((link, i) => link.classList.toggle('secondary', i >= 4));
+  el('more').onclick = () => {
+    el('more-links').replaceChildren(...links.slice(4).map(link => link.cloneNode(true)));
+    moreMenu.showModal();
+  };
+}
+
 function navigate() {
+  moreMenu.close();
+  window.scrollTo(0, 0);
   const route = location.hash.slice(1) || (admin ? 'overview' : 'today');
   const dashboard = admin && route === 'overview';
   const planning = route === 'timetable';
@@ -59,6 +82,7 @@ function navigate() {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  el('courses').classList.toggle('class-wide', dashboard || planning || view === 'students');
   el('dashboard').hidden = el('refresh-overview').hidden = el('open-register').hidden = !dashboard;
   el('analytics').hidden = !reporting;
   el('schedule').hidden = !planning;
@@ -463,6 +487,7 @@ async function start() {
     } else {
       setCourses();
     }
+    setupNavigation();
     el('exam-from').max = el('exam-to').max = el('exam-to').value = profile.date;
     setDate(profile.date);
     el('month').max = el('month').value = profile.date.slice(0, 7);
