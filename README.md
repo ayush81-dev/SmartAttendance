@@ -66,7 +66,7 @@ The server accepts connections from this computer only. Installing the app does 
 
 Students can request leave, check their eligibility estimate and see their class timetable and their own **My attendance** report, including class dates, attendance by subject and a personal PDF. One student account links to one enrolled roll number. The API gets that link from the signed-in account.
 
-The local operator creates accounts from the terminal. There is no public signup or default password. Sign out before handing over the workstation.
+The local operator creates staff accounts from the terminal. Admins can also create accounts for enrolled students from the roster. There is no public signup or default password. Sign out before handing over the workstation.
 
 ## Start the day as an administrator
 
@@ -123,6 +123,19 @@ Choose a class from the selector below the school register logo. Admins can use 
 2. Fill columns A and B in the first sheet, with **Name** and **Roll number** as headers. Use plain values. Format roll numbers as text before entering them to preserve leading zeros. Use an unencrypted `.xlsx` workbook up to 2 MB with 1–500 students. Legacy `.xls` files and formulas are unsupported.
 3. Review the names, roll numbers and class before choosing **Import students**. The browser reads the workbook locally. Only the two roster fields and class ID go to the local server. Roll numbers must be unique across the entire installation. A duplicate or invalid row stops the whole import.
 4. Register faces with consent and provision student accounts separately. Importing a roster creates neither passwords nor face descriptors.
+
+## Student profiles, transfers and promotion
+
+Sign in as an administrator. Choose **Students** and select a name. Teachers retain read access to their assigned rosters.
+
+- **Save profile** updates the name and unique roll number wherever they appear, including older reports. The student keeps the same internal ID, face registration, username, leave requests and marks. Save or discard your changes before transferring the student or managing access.
+- **Create account** links a username to this student. Verify their identity and confirm your administrator password. Give them the activation code privately, then sign out. The student chooses **Forgot password?** and sets a password within ten minutes. Use account recovery if the code expires.
+- **Suspend access** blocks sign-in and recovery. **Resume access** restores sign-in with the existing password. Both require your administrator password. Suspension leaves enrollment and attendance unchanged.
+- **Transfer student** moves one student to another existing class. To advance a group, create the next semester in the same department using **+**, then return to the source roster. Choose **Promote**, select the destination and check 1–500 students. The selection list covers the entire roster across pages and ignores the search filter. Confirm the names and destination. If a selected record has changed, refresh the roster and try again.
+
+Close today's registers with outstanding check-ins for the selected students before moving them. A move never copies attendance into the destination class. Closed registers retain their original members and reports include their previous subjects. If a student has moved out, use **History** for corrections instead of reopening that register. Editing, moving or changing account access invalidates existing student sessions and outstanding recovery codes.
+
+In the offline preview, try **CSE · Sem 5 · A → Students → Promote** with Neha Joshi and select **CSE · Sem 6 · A**. Sample account actions never ask for a real password. Reloading resets all changes.
 
 ## Leave and exam attendance
 
@@ -187,11 +200,11 @@ Create a local application account with SELECT, INSERT and UPDATE permissions on
 
 Phases 6–8 use the Phase 5 schema without a migration. Skip this section for a new database. Stop the old services, back up the database and keep the original Node environment settings. Inspect the existing tables before changing them.
 
-- If `cohorts`, `leave_requests` and both `cohort_id` columns exist, skip these migrations.
+- If `cohorts`, `leave_requests` and both `cohort_id` columns exist, go directly to **Enable student account management**.
 - If `timetable`, `corrections` and `subjects.teacher_id` already exist, go directly to **Enable separate classes and leave**.
 - If you have `accounts`, `class_members` and `class_days`, go directly to **Enable timetables and corrections**.
 - If you already have `staff` and `subjects`, go directly to **Enable student access and reports**.
-- For the original daily register, check the keys below and run all four migrations in order.
+- For the original daily register, check the keys below and run all five migrations in order.
 
 ```sql
 SHOW CREATE TABLE students;
@@ -256,10 +269,28 @@ For a Phase 4 Docker volume, keep the existing `.classroom.env` and verified bac
 ```sh
 docker compose --env-file .classroom.env up -d --wait db
 docker compose --env-file .classroom.env exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"' < backend-node/phase5.sql
-sh classroom.sh start
+# Continue with the Phase 9 instructions before starting the register.
 ```
 
 Existing students, subjects, assignments and history stay together in **General · Sem 1 · A**. Change this placeholder with **Edit**. No new student records are inferred from earlier attendance.
+
+#### Enable student account management
+
+For an existing Phase 5–8 installation, use a verified backup and stop the register. Check `SHOW COLUMNS FROM accounts LIKE 'active'` in MySQL. If the column exists, skip this migration. Otherwise apply [phase9.sql](backend-node/phase9.sql) **once**. Existing accounts start active. The new restore tool also accepts older SmartAttendance archives and treats those accounts as active. New exports preserve suspensions.
+
+For a manual installation, use the database setup account and your database name.
+
+```sh
+mysql -u root -p smart_attendance < backend-node/phase9.sql
+```
+
+For Docker, use these commands from the project root instead. Keep the same volume and `.classroom.env`.
+
+```sh
+docker compose --env-file .classroom.env up -d --wait db
+docker compose --env-file .classroom.env exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"' < backend-node/phase9.sql
+sh classroom.sh start
+```
 
 ### Face service
 

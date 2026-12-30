@@ -38,7 +38,8 @@ export function edit({ title, context, fields, submit, save, reload }) {
   const error = el('edit-error');
   el('editor-title').textContent = title;
   el('context').textContent = context;
-  el('fields').replaceChildren(...fields);
+  const inputs = el('fields');
+  inputs.replaceChildren(...fields);
   el('audit').replaceChildren();
   el('dismiss-editor').onclick = () => dialog.close();
   error.hidden = true;
@@ -48,7 +49,7 @@ export function edit({ title, context, fields, submit, save, reload }) {
   el('edit-form').onsubmit = async event => {
     event.preventDefault();
     if (button.disabled) return;
-    button.disabled = el('dismiss-editor').disabled = true;
+    inputs.inert = button.disabled = el('dismiss-editor').disabled = true;
     error.hidden = true;
     try {
       await save();
@@ -58,7 +59,7 @@ export function edit({ title, context, fields, submit, save, reload }) {
       error.textContent = err.message;
       error.hidden = false;
     } finally {
-      button.disabled = el('dismiss-editor').disabled = false;
+      inputs.inert = button.disabled = el('dismiss-editor').disabled = false;
     }
   };
   dialog.showModal();

@@ -216,7 +216,7 @@ async function run() {
     await checkClasses(page, url);
     await checkBackup(page, url, db, password);
     await checkRecovery(page, url, browser, password);
-    await require('./students.cjs')(page, browser, url, password);
+    await require('./students.cjs')(page, browser, url, password, db);
     await checkPreview(browser, errors);
     await checkInstallation(errors);
     assert.deepEqual(errors, []);
@@ -640,7 +640,7 @@ async function checkRosterPreview(page) {
   await editor.getByText('neha.sample · Active').waitFor();
   await button('Close editor').click();
   await button('Promote').click();
-  await editor.getByLabel('Destination class').selectOption('3');
+  await editor.getByRole('combobox', { name:'Destination class', exact:true }).selectOption('3');
   await editor.getByLabel(/CS-207/).check();
   await editor.getByLabel(/I have checked/).check();
   await snapshot(page,'promotion-mobile');
@@ -649,7 +649,7 @@ async function checkRosterPreview(page) {
   await page.locator('#cohort').selectOption('3');
   await button('Manage Neha Rao CS-207').click();
   await button('Transfer student').click();
-  await editor.getByLabel('Destination class').selectOption('2');
+  await editor.getByRole('combobox', { name:'Destination class', exact:true }).selectOption('2');
   await editor.getByLabel(/I have checked/).check();
   await button('Confirm transfer').click();
   await button('Done').click();

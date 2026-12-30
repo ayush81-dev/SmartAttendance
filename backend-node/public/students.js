@@ -1,4 +1,4 @@
-import { el, node, icon } from './ui.js';
+import { el, node } from './ui.js';
 import { control, edit, field, input, pick } from './planning.js';
 import { request } from './api.js';
 import { notice } from './dashboard.js';

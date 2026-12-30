@@ -64,7 +64,10 @@ test('an older backup restores existing accounts as active and new backups prese
   const account = { id:1, username:'learner', role:'student', student_id:1, password_hash:'fictional', revision:1 };
   const data = { ...example, format:'SmartAttendance/1', tables:{...example.tables, accounts:[account]} };
   const pass = 'fictional archive password';
-  const legacy = await decode(await archive(data, pass), pass);
+  const { ZipWriter, Uint8ArrayWriter, TextReader } = require('@zip.js/zip.js/index-native.js');
+  const writer = new ZipWriter(new Uint8ArrayWriter(), {useWebWorkers:false});
+  await writer.add('register.json', new TextReader(JSON.stringify(data)), {password:pass, encryptionStrength:3});
+  const legacy = await decode(await writer.close(), pass);
   assert.equal(legacy.tables.accounts[0].active, 1);
   legacy.tables.accounts[0].active = 0;
   const current = await decode(await archive(legacy, pass), pass);

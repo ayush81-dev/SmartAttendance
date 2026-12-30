@@ -3,7 +3,7 @@ const { randomBytes } = require('node:crypto');
 const { schoolClock } = require('../register');
 
 // Executed after the existing browser flows, against disposable CI records.
-module.exports = async function checkStudents(page, browser, url, adminPassword) {
+module.exports = async function checkStudents(page, browser, url, adminPassword, db) {
   const read = async path => (await page.request.get(url + path)).json();
   const post = (path, data) => page.request.post(url + path, {data});
   const roster = await read('/students?cohortId=1');
@@ -24,6 +24,8 @@ module.exports = async function checkStudents(page, browser, url, adminPassword)
     assert.equal((await access('suspend')).status(), 200);
     assert.equal((await learner.request.get(url + '/session')).status(), 401);
     assert.equal((await login()).status(), 401);
+    const saved = await require('../backup').snapshot(db);
+    assert.equal(saved.tables.accounts.find(row => row.username === 'new-learner').active, 0);
     assert.equal((await access('resume')).status(), 200);
     assert.equal((await login()).status(), 200);
     const changes = { action:'edit', students:[other], name:'Changed student', roll_no:'T-01' };
@@ -47,6 +49,9 @@ module.exports = async function checkStudents(page, browser, url, adminPassword)
     assert.ok(historical.labels.some(s => s.id === person.id));
     assert.ok(historical.rows.some(s => s.id === person.id && s.corrected));
     const cohort = (await read('/session')).cohorts.find(c => c.id === 1);
+    const personal = await require('../classes').report(db, {role:'student', student_id:person.id}, {month:date.slice(0,7)});
+    assert.ok(personal.labels.some(s => s.id === 1 && s.name.includes('Sem ' + cohort.semester)));
+    assert.ok(personal.rows.some(row => row.id === 1 && row.corrected));
     const dest = await post('/cohorts', {...cohort, id:null, semester:cohort.semester + 1});
     const { id } = await dest.json();
     const batch = (await read('/students?cohortId=1')).slice(0,2);
