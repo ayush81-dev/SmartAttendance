@@ -16,7 +16,7 @@ async function run() {
     await checkSchema(db);
     const password = randomBytes(20).toString('hex');
     for (const role of ['admin', 'teacher']) {
-      await db.execute('INSERT INTO staff (username, role, password_hash) VALUES (?, ?, ?)',
+      await db.execute('INSERT INTO accounts (username, role, password_hash) VALUES (?, ?, ?)',
         [role, role, await hashPassword(password)]);
     }
     const face = {

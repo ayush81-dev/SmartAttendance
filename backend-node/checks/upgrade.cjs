@@ -15,7 +15,7 @@ async function run() {
       FOREIGN KEY (student_id) REFERENCES students(id))`);
     await db.query("INSERT INTO students VALUES (1, 'sample')");
     await db.query("INSERT INTO attendance VALUES (1, '2026-01-01', '08:00:00')");
-    const sql = readFileSync('upgrade.sql', 'utf8').replace(/^--.*$/gm, '');
+    const sql = ['upgrade.sql', 'phase3.sql'].map(file => readFileSync(file, 'utf8')).join('\n').replace(/^--.*$/gm, '');
     for (const statement of sql.split(';')) {
       if (statement.trim()) await db.query(statement);
     }
@@ -25,7 +25,8 @@ async function run() {
     assert.equal(row.recorded_by, null);
     assert.equal(row.date, '2026-01-01');
     await db.query(`RENAME TABLE attendance TO upgraded_attendance, students TO upgraded_students,
-      staff TO upgraded_staff, subjects TO upgraded_subjects`);
+      accounts TO upgraded_accounts, subjects TO upgraded_subjects,
+      class_days TO upgraded_days, class_members TO upgraded_members`);
   } finally {
     await db.end();
   }

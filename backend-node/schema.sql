@@ -7,10 +7,12 @@ CREATE TABLE students (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 
-CREATE TABLE staff (
+CREATE TABLE accounts (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(50) NOT NULL UNIQUE,
-  role ENUM('admin', 'teacher') NOT NULL,
+  role ENUM('admin', 'teacher', 'student') NOT NULL,
+  student_id INT UNSIGNED NULL UNIQUE,
+  CONSTRAINT role_link CHECK ((role = 'student') = (student_id IS NOT NULL)),
   password_hash CHAR(161) CHARACTER SET ascii NOT NULL,
   revision INT UNSIGNED NOT NULL DEFAULT 1
 );
@@ -35,6 +37,25 @@ CREATE TABLE attendance (
   UNIQUE KEY one_per_subject (student_id, subject_id, date),
   KEY by_subject (subject_id, date, time),
   FOREIGN KEY (subject_id) REFERENCES subjects(id),
-  FOREIGN KEY (recorded_by) REFERENCES staff(id),
+  FOREIGN KEY (recorded_by) REFERENCES accounts(id),
   FOREIGN KEY (student_id) REFERENCES students(id)
+);
+
+CREATE TABLE class_days (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  subject_id INT UNSIGNED NOT NULL,
+  date DATE NOT NULL,
+  closed_by INT UNSIGNED NULL,
+  UNIQUE KEY one_class (subject_id, date),
+  FOREIGN KEY (subject_id) REFERENCES subjects(id),
+  FOREIGN KEY (closed_by) REFERENCES accounts(id)
+);
+
+-- Membership is frozen on close, so new students never inherit earlier absences.
+CREATE TABLE class_members (
+  class_id INT UNSIGNED NOT NULL,
+  student_id INT UNSIGNED NOT NULL,
+  PRIMARY KEY (class_id, student_id),
+  KEY by_student (student_id, class_id),
+  FOREIGN KEY (class_id) REFERENCES class_days(id)
 );

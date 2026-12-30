@@ -44,7 +44,7 @@ function installSessions(app, db, now = Date.now) {
     const name = username(req.body?.username);
     if (typeof password !== 'string' || password.length < 12 || password.length > 128) throw invalid();
     const [[account]] = await db.execute(
-      'SELECT id, username, role, password_hash, revision FROM staff WHERE username = ?', [name]);
+      'SELECT id, username, role, password_hash, revision FROM accounts WHERE username = ?', [name]);
     const saved = account?.password_hash || '0'.repeat(32) + ':' + '0'.repeat(128);
     const supplied = await hashPassword(password, saved.split(':')[0]);
     if (supplied.length !== saved.length || !timingSafeEqual(Buffer.from(saved), Buffer.from(supplied)) || !account) {
@@ -70,7 +70,7 @@ function installSessions(app, db, now = Date.now) {
     const session = sessions.get(key);
     if (session && session.until > now()) {
       const [[account]] = await db.execute(
-        'SELECT id, username, role FROM staff WHERE id = ? AND revision = ?', [session.id, session.revision]);
+        'SELECT id, username, role, student_id FROM accounts WHERE id = ? AND revision = ?', [session.id, session.revision]);
       if (account) {
         req.staff = account;
         req.sessionKey = key;

@@ -39,6 +39,10 @@ function fixture() {
       return [{ affectedRows: 1 }];
     }
   };
+  db.getConnection = async () => ({
+    beginTransaction() {}, commit() {}, rollback() {}, release() {},
+    execute: (sql, params) => sql.includes('FROM class_days') ? [[]] : db.execute(sql, params)
+  });
   const face = {
     async verify(frames, stored, actions) {
       assert.deepEqual([...actions].sort(), ['eyes', 'mouth']);
@@ -142,7 +146,8 @@ test('startup checks account, subject and attendance constraints', async () => {
   await assert.rejects(checkSchema(db), /previous daily/);
   indexes.pop();
   indexes.push({ tbl: 'attendance', cols: 'date,student_id,subject_id' },
-    { tbl: 'staff', cols: 'username' }, { tbl: 'subjects', cols: 'name' });
+    { tbl: 'accounts', cols: 'username' }, { tbl: 'class_days', cols: 'date,subject_id' },
+    { tbl: 'class_members', cols: 'class_id,student_id' }, { tbl: 'subjects', cols: 'name' });
   await checkSchema(db);
 });
 
@@ -196,7 +201,7 @@ test('a second pass cannot overwrite an existing check-in', async () => {
   const original = db.execute;
   db.execute = async (sql, args) => {
     if (sql.includes('INSERT')) throw Object.assign(new Error(), { code: 'ER_DUP_ENTRY' });
-    if (sql.includes('UPDATE')) return [{ affectedRows: 0 }];
+    if (sql.includes('UPDATE attendance')) return [{ affectedRows: 0 }];
     return original(sql, args);
   };
   const { token } = passes.issue(4, 3, 'session');

@@ -25,7 +25,7 @@ async function checkSchema(db) {
     throw new Error('The previous daily index still exists. See README upgrade steps.');
   }
   for (const [table, columns] of [['students', 'roll_no'], ['attendance', 'date,student_id,subject_id'],
-    ['staff', 'username'], ['subjects', 'name']]) {
+    ['accounts', 'username'], ['class_days', 'date,subject_id'], ['class_members', 'class_id,student_id'], ['subjects', 'name']]) {
     if (!indexes.some(row => row.tbl === table && row.cols === columns)) {
       throw new Error(`Missing unique index on ${table} (${columns}). See README setup.`);
     }

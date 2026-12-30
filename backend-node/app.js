@@ -1,6 +1,7 @@
 const path = require('node:path');
 const express = require('express');
 const QRCode = require('qrcode');
+const { setClosed, recentClasses, withClass, report } = require('./classes');
 const { installSessions, adminOnly } = require('./auth');
 const { Passes, RequestError, studentId, subjectId, studentDetails } = require('./register');
 
@@ -26,11 +27,29 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
   app.use(express.static(path.join(__dirname, 'public')));
   app.get('/vendor/jsQR.js', (req, res) => res.sendFile(require.resolve('jsqr')));
 
+  app.get('/vendor/pdf-lib.js', (req, res) => res.sendFile(require.resolve('pdf-lib/dist/pdf-lib.min.js')));
   sessions(app, db);
 
   app.get('/session', async (req, res) => {
+    if (req.staff.role === 'student') {
+      const [[profile]] = await db.execute('SELECT name, roll_no FROM students WHERE id = ?', [req.staff.student_id]);
+      if (!profile) throw new RequestError(403, 'Student account is no longer linked.');
+      return res.json({ role: 'student', ...profile, date: clock().date });
+    }
     const [subjects] = await db.query('SELECT id, name FROM subjects ORDER BY id');
     res.json({ username: req.staff.username, role: req.staff.role, subjects, date: clock().date });
+  });
+
+  app.get('/report', async (req, res) => res.json(await report(db, req.staff, req.query)));
+
+  // Everything below this boundary is staff-only, including QR issue and roster reads.
+  app.use((req, res, next) => {
+    if (!['teacher', 'admin'].includes(req.staff.role)) throw new RequestError(403, 'Staff access required.');
+    next();
+  });
+
+  app.post('/class-status', async (req, res) => {
+    res.json(await setClosed(db, req.staff.id, clock().date, req.body));
   });
 
   app.post('/subjects', adminOnly, async (req, res) => {
@@ -87,7 +106,9 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
              a.time, COALESCE(a.status, 'pending') AS status
       FROM students s LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ?
       ORDER BY a.time DESC, s.name, s.id`, [date, course]);
-    res.json({ date, rows });
+    const [[day]] = await db.execute(
+      'SELECT closed_by FROM class_days WHERE subject_id = ? AND date = ?', [course, date]);
+    res.json({ date, rows, closed: !!day?.closed_by, recent: await recentClasses(db, course, date) });
   });
 
   app.get('/attendance', async (req, res) => {
@@ -143,19 +164,22 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
     // Recheck after inference, which can overlap another scan, expiry or pass replacement.
     passes.consume(token, pass);
     const { date, time } = clock();
-    try {
-      await db.execute(`
-        INSERT INTO attendance (student_id, subject_id, recorded_by, date, time, qr_verified, face_verified, status)
-        VALUES (?, ?, ?, ?, ?, 1, 1, 'present')`, [id, pass.subject, req.staff.id, date, time]);
-    } catch (error) {
-      if (error.code !== 'ER_DUP_ENTRY') throw error;
-      // The old client could leave an incomplete record. Only that record can be upgraded.
-      const [result] = await db.execute(`
-        UPDATE attendance SET time = ?, recorded_by = ?, qr_verified = 1, face_verified = 1, status = 'present'
-        WHERE student_id = ? AND subject_id = ? AND date = ? AND status = 'incomplete'`,
-        [time, req.staff.id, id, pass.subject, date]);
-      if (!result.affectedRows) throw new RequestError(409, 'Already checked in today.');
-    }
+    await withClass(db, pass.subject, date, async (conn, day) => {
+      if (day?.closed_by) throw new RequestError(409, 'Class closed. Reopen it before scanning.');
+      try {
+        await conn.execute(`
+          INSERT INTO attendance (student_id, subject_id, recorded_by, date, time, qr_verified, face_verified, status)
+          VALUES (?, ?, ?, ?, ?, 1, 1, 'present')`, [id, pass.subject, req.staff.id, date, time]);
+      } catch (error) {
+        if (error.code !== 'ER_DUP_ENTRY') throw error;
+        // The old client could leave an incomplete record. Only that record can be upgraded.
+        const [result] = await conn.execute(`
+          UPDATE attendance SET time = ?, recorded_by = ?, qr_verified = 1, face_verified = 1, status = 'present'
+          WHERE student_id = ? AND subject_id = ? AND date = ? AND status = 'incomplete'`,
+          [time, req.staff.id, id, pass.subject, date]);
+        if (!result.affectedRows) throw new RequestError(409, 'Already checked in today.');
+      }
+    });
     res.json({ name: row.name, roll_no: row.roll_no, date, time, status: 'present' });
   });
 
