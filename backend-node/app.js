@@ -103,12 +103,14 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
     const course = await subject(req.query.subjectId);
     const [rows] = await db.execute(`
       SELECT s.id, s.name, s.roll_no, s.face_encoding IS NOT NULL AS registered,
-             a.time, COALESCE(a.status, 'pending') AS status
-      FROM students s LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ?
-      ORDER BY a.time DESC, s.name, s.id`, [date, course]);
-    const [[day]] = await db.execute(
-      'SELECT closed_by FROM class_days WHERE subject_id = ? AND date = ?', [course, date]);
-    res.json({ date, rows, closed: !!day?.closed_by, recent: await recentClasses(db, course, date) });
+             a.time, COALESCE(a.status, 'pending') AS status, d.closed_by IS NOT NULL AS closed
+      FROM students s
+      LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ?
+      LEFT JOIN class_days d ON d.date = ? AND d.subject_id = ?
+      LEFT JOIN class_members m ON m.class_id = d.id AND m.student_id = s.id
+      WHERE d.closed_by IS NULL OR m.student_id IS NOT NULL
+      ORDER BY s.roll_no, s.id`, [date, course, date, course]);
+    res.json({ date, rows, closed: !!rows[0]?.closed, recent: await recentClasses(db, course, date) });
   });
 
   app.get('/attendance', async (req, res) => {

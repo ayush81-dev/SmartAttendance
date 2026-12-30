@@ -81,7 +81,7 @@ function tableHead() {
       cell.title = formatDate(label);
       return cell;
     }
-    return node('th', label, index === 1 ? 'roll' : label === 'Action' ? 'action' : '');
+    return node('th', label, index === 1 ? 'roll' : label === 'Check-in' ? 'time' : label === 'Action' ? 'action' : '');
   }));
 }
 
@@ -180,6 +180,7 @@ function renderRow(row) {
   const label = node('span', row.state, row.positive ? 'good' : row.state === 'Absent' ? 'low' : 'waiting');
   label.prepend(icon(row.positive ? 'check' : row.state === 'Absent' ? 'close' : 'clock'));
   state.append(label);
+  if (row.time) state.append(node('small', row.time.slice(0, 5), 'mobile-time'));
   tr.append(state);
   if (view !== 'students') tr.append(node('td', row.time?.slice(0, 5) || '—', 'time'));
   tr.append(view === 'history' ? node('td', formatDate(row.date), 'history-date') : action(row));

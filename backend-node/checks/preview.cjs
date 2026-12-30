@@ -1,0 +1,36 @@
+// Build a standalone demo using the same register, charts and PDF renderer as the local app.
+const fs = require('node:fs');
+const path = require('node:path');
+const read = file => fs.readFileSync(path.resolve(__dirname, '../public', file), 'utf8');
+const svg = file => 'data:image/svg+xml;base64,' + Buffer.from(read(file)).toString('base64');
+const pdfLib = fs.readFileSync(require.resolve('pdf-lib/dist/pdf-lib.min.js'), 'utf8')
+  .replace(/^\/\/# sourceMappingURL=.*$/gm, '');
+const license = fs.readFileSync(require.resolve('pdf-lib/LICENSE.md'), 'utf8');
+const style = read('styles.css').replace('campus.svg', svg('campus.svg')) + '\n' +
+  '.demo {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;' +
+  'color:var(--secondary);font-size:12px;border-bottom:1px solid var(--line)}' +
+  '.demo button{height:32px;color:var(--accent);font-size:12px}';
+
+// All shared modules use named exports. Validate the combined scope before writing.
+const modules = ['ui.js', 'summary.mjs', 'records.mjs', 'pdf.js', 'reports.js', '../checks/sample.js', 'app.js'];
+const source = modules.map(read).join('\n')
+  .replace(/^import .*$/gm, '').replace(/^export /gm, '')
+  .replace("const { makePdf } = await import('./pdf.js');", '')
+  .replaceAll('icons.svg#', '#')
+  .replaceAll('sessionStorage.', 'previewStorage.')
+  .replace("new BroadcastChannel('register-account')", '{}');
+const script = "'use strict';\n(() => {\n" + source + '\n})();';
+new (require('node:vm').Script)(script);
+const tag = code => '<script>' + code.replace(/<\/script/gi, '<\\/script') + '\n</script>';
+const html = read('index.html')
+  .replaceAll('mark.svg', svg('mark.svg')).replaceAll('icons.svg#', '#')
+  .replace('<link rel="stylesheet" href="styles.css">', () => '<style>' + style + '</style>')
+  .replace(/<script .*?<\/script>/g, '')
+  .replace('<body>', () => '<body><div hidden>' + read('icons.svg') + '</div>')
+  .replace('<button id="logout"', '<button hidden id="logout"')
+  .replace('<main hidden>', '<main hidden><aside class="demo">Offline sample · Changes reset on reload' +
+    '<button id="switch">View as student</button></aside>')
+  .replace('</body>', () => '<!-- pdf-lib\n' + license + ' -->\n' + tag(pdfLib) + tag(script) + '</body>');
+const output = path.resolve(__dirname, '../../SmartAttendance-Preview.html');
+fs.writeFileSync(output, html);
+console.log('Offline preview saved to ' + output);

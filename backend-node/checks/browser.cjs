@@ -125,6 +125,9 @@ async function run() {
     await button('Close class').click();
     await button('Confirm').click();
     await button('Reopen class').waitFor();
+    await db.execute("INSERT INTO students (name, roll_no) VALUES ('New Student','T-02')");
+    const closed = await page.request.get(url + '/register?subjectId=1');
+    assert.equal((await closed.json()).rows.length, 1, 'Later enrollments must not appear absent');
     await page.getByRole('link', { name: 'Reports' }).click();
     await page.getByText('At or above 75%').waitFor();
     const downloading = page.waitForEvent('download', { timeout: 10000 });
@@ -157,6 +160,7 @@ async function run() {
     await page.getByRole('link', { name: 'Reports' }).click();
     await page.locator('.breakdown').waitFor();
     await snapshot(page, 'reports');
+    await checkPreview(browser, errors);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
@@ -173,8 +177,7 @@ run().catch(error => {
 
 async function snapshot(page, name) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  const jpg = await page.screenshot({ type: 'jpeg', quality: 72 });
-  console.log('layout-' + name + '=' + jpg.toString('base64'));
+  await page.screenshot({ path: 'screens/' + name + '.png' });
 }
 
 async function seedLayout(db) {
@@ -196,4 +199,36 @@ async function seedLayout(db) {
     await db.execute(`INSERT INTO attendance (subject_id, student_id, date, time, status, qr_verified, face_verified)
       SELECT 2, id, ?, MAKETIME(9, id, 0), 'present', 1, 1 FROM students WHERE id > 1 AND MOD(id * 3 + ?, 11) > MOD(?, 5)`, [stamp, i, i+2]);
   }
+}
+
+async function checkPreview(browser, errors) {
+  const page = await browser.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(7000);
+  const html = require('node:fs').readFileSync('../SmartAttendance-Preview.html', 'utf8');
+  const requests = [];
+  await page.route('**/*', route => {
+    requests.push(route.request().url());
+    return route.fulfill({ contentType: 'text/html', body: html });
+  });
+  await page.goto('http://preview.test/');
+  await page.locator('#rows tr').first().waitFor();
+  await page.getByText('Close class', { exact: true }).click();
+  await page.locator('#confirm-class').click();
+  await page.getByText('Reopen class').waitFor();
+  await page.getByText('View as student').click();
+  await page.locator('#report .breakdown .low').first().waitFor();
+  assert.equal(await page.locator('#report tbody tr').count(), 3);
+  const download = page.waitForEvent('download');
+  await page.locator('#pdf').click();
+  assert.equal((await download).suggestedFilename(), 'attendance-2026-12.pdf');
+  await page.setViewportSize({ width: 375, height: 820 });
+  await snapshot(page, 'student');
+  await page.getByText('View as staff').click();
+  await page.getByText('Reopen class').waitFor();
+  await page.locator('#scan').waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: 'Students', exact: true }).click();
+  await page.getByRole('searchbox').fill('CS-203');
+  await page.getByText('1–1 of 1', { exact: true }).waitFor();
+  assert.deepEqual(requests, ['http://preview.test/']);
 }

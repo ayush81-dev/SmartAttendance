@@ -33,15 +33,18 @@ async function setClosed(db, actor, date, body) {
       id = result.insertId;
     }
     if (body.closed) {
-      const [[counts]] = await conn.execute(`
-        SELECT COUNT(*) AS total, COUNT(a.id) AS present FROM students s LEFT JOIN attendance a
+      // Freeze exactly the student IDs seen by this transaction, even if enrollment races the close.
+      const [roster] = await conn.execute(`
+        SELECT s.id, a.id IS NOT NULL AS present FROM students s LEFT JOIN attendance a
         ON s.id = a.student_id AND a.subject_id = ? AND a.date = ? AND a.status = 'present'`, [subject, date]);
-      if (!counts.total || counts.total !== body.total || counts.present !== body.present) {
+      const present = roster.filter(row => row.present).length;
+      if (!roster.length || roster.length !== body.total || present !== body.present) {
         throw new RequestError(409, 'The roster changed. Refresh and review the new counts.');
       }
-      await conn.execute(`INSERT INTO class_members (class_id, student_id)
-        SELECT ?, s.id FROM students s LEFT JOIN class_members m ON m.class_id = ? AND m.student_id = s.id
-        WHERE m.student_id IS NULL`, [id, id]);
+      const [previous] = await conn.execute('SELECT student_id FROM class_members WHERE class_id = ?', [id]);
+      const existing = new Set(previous.map(row => row.student_id));
+      const additions = roster.filter(row => !existing.has(row.id)).map(row => [id, row.id]);
+      if (additions.length) await conn.query('INSERT INTO class_members (class_id, student_id) VALUES ?', [additions]);
     }
     await conn.execute('UPDATE class_days SET closed_by = ? WHERE id = ?', [body.closed ? actor : null, id]);
     return { closed: body.closed };

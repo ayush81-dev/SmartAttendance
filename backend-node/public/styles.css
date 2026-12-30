@@ -95,7 +95,7 @@ th:last-child { border-top-right-radius:6px }
 td { font-size:13px; height:54px }
 tr:hover td { background:#f9fafc }
 .person,.breakdown td:first-child { font-size:14px; font-weight:550; width:24% }
-.person small { display:none }
+.person small,.mobile-time { display:none }
 .roll,.time { color:var(--secondary) }
 .time,.roll { font-variant-numeric:tabular-nums }
 .past { text-align:center; padding-inline:5px; width:6.3% }
@@ -218,6 +218,7 @@ summary { cursor:pointer; color:var(--accent) }
   #filters { gap:2px }
   #filters button { font-size:12px; gap:4px; padding-inline:6px }
   .time { display:none }
+  .mobile-time { display:block; color:var(--secondary); font-size:11px }
   td,th { padding-inline:6px; font-size:12px }
   .person { font-size:13px; width:42% }
   .action button { font-size:12px }
