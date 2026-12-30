@@ -23,7 +23,9 @@ const fileName = 'register.json';
 const options = { useWebWorkers: false };
 
 function validateBackup(data) {
-  if (data?.format !== format || !data.tables || Object.keys(data.tables).length !== tables.length) {
+  if (data?.format !== format || typeof data.created !== 'string' || !Number.isFinite(Date.parse(data.created)) ||
+      new Date(data.created).toISOString() !== data.created ||
+      !data.tables || Object.keys(data.tables).length !== tables.length) {
     throw new Error('Unsupported backup format.');
   }
   for (const table of tables) {

@@ -494,6 +494,7 @@ async function checkRecovery(page, url, browser, password) {
   const code = await page.locator('#issued-code').textContent();
   assert.equal(code.length, 24);
   await page.getByRole('button', {name:'Done'}).click();
+  await page.waitForFunction(() => !document.getElementById('issued-code').textContent);
   await learner.goto(url + '/login.html');
   await learner.getByText('Forgot password?').click();
   const updated = randomBytes(20).toString('hex');

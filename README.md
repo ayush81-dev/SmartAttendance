@@ -14,6 +14,8 @@ npm run preview
 
 Open `SmartAttendance-Preview.html` in the repository root in a modern browser. The single file includes fictional records for December 2026. Switch between CSE and ECE to see different rosters. Choose **Timetable** to try scheduling or changing a teacher. From **Daily register**, close the class, open **History** and correct a mark. **View as student** shows Ananya Patel's report and read-only timetable. To try a leave decision, submit a request as a student, switch back to staff and select the same subject in CSE. The preview can import Excel and export CSV and PDF files. It uses no server, database or camera. Reloading resets the sample. Keep real student details out of this file.
 
+The preview opens on **Overview**. Try selecting a class time to open its register, or choose **Face registration** to see students waiting for enrollment. The two administration tools explain how they work in the local app. The preview never asks for credentials or creates a database backup.
+
 ## Start locally with Docker
 
 Install Docker Desktop with Compose v2 and start it. From the repository root, run the following. The first build downloads dependencies and compiles dlib, which can take several minutes.
@@ -48,10 +50,58 @@ Compose publishes only the register on loopback. MySQL and the face service stay
 | Generate a pass and supervise check-in | Assigned subjects | All subjects |
 | Close and reopen today's class or download a monthly report | Assigned subjects | All subjects |
 | Create subjects and students or enroll faces | No | Yes |
+| Use Overview, issue recovery codes or back up the register | No | Yes |
 
 Students can request leave, check their eligibility estimate and see their class timetable and their own **My attendance** report, including class dates, attendance by subject and a personal PDF. One student account links to one enrolled roll number. The API gets that link from the signed-in account.
 
 The local operator creates accounts from the terminal. There is no public signup or default password. Sign out before handing over the workstation.
+
+## Start the day as an administrator
+
+**Overview** opens for admins. Choose a department, semester and section to see today's classes and open a register directly. **Review** means the scheduled time has ended and the register is still open. Choose **Refresh** to update the counts. **Last 7 days** divides total present marks by total roster places across closed classes. A dash means there were no places to count that day.
+
+**To review** links to pending leave, missing face registrations and unassigned subjects. The overview follows the selected class. Account recovery and backups apply to the whole installation.
+
+## Recover an account
+
+1. Verify the student or teacher in person. In **Overview → Account recovery**, enter their username and your own administrator password. Choose **Issue one-time code**.
+2. Give the code privately to the account holder. Close the dialog and sign out before handing over the computer. A code works once for ten minutes. A replacement code or server restart cancels it.
+3. The account holder selects **Forgot password?** at sign-in, enters the code and confirms a new password of 12–128 characters. A successful reset invalidates earlier sessions.
+
+Admin accounts require a local operator reset. Run `sh classroom.sh account reset registrar` from the project root with Docker, or `npm run staff -- reset registrar` from `backend-node` for a manual installation. Replace `registrar` with the account's username.
+
+## Back up and restore the register
+
+In **Overview → Database backup**, confirm your administrator password and choose a separate passphrase of 16–128 characters. Choose **Download encrypted ZIP**. Backups run on demand. Store the passphrase separately. Losing it makes the archive unusable.
+
+The ZIP contains a snapshot of all ten application tables, including face descriptors, account password hashes, leave reasons and correction history. Keep it private and out of Git. Back up your environment settings separately. The ZIP excludes configuration, active sessions and unused recovery codes. The export limit is 32 MiB before compression. Use a MySQL backup tool for larger installations or a complete server backup.
+
+### Verify a download
+
+Replace the example path with the downloaded file. With the Docker setup, run this from the repository root.
+
+```sh
+sh classroom.sh verify /absolute/path/SmartAttendance-2026-12-30.zip
+```
+
+Alternatively, use Node.js 22 or later from the repository root.
+
+```sh
+cd backend-node
+npm ci
+npm run restore -- /absolute/path/SmartAttendance-2026-12-30.zip --verify
+```
+
+Enter the passphrase at the hidden prompt. Verification checks the encrypted contents and table structure and prints counts without connecting to MySQL. Test a full restore before relying on the backup.
+
+### Restore to a separate database
+
+Use the same application version and a trusted archive. For either type of installation, use the Node command from `backend-node` with a reachable local MySQL server. The Docker database stays private.
+
+1. Create an empty database such as `register_restore` using utf8mb4. Leave it empty. The command creates the tables from the bundled schema.
+2. Set `DB_HOST`, `DB_PORT`, `DB_USER` and `DB_PASSWORD` for a setup account with access to the new database in a separate terminal. Keep `DB_NAME` set to the original database. The command refuses that name and any target containing tables.
+3. Run `npm run restore -- /absolute/path/SmartAttendance-2026-12-30.zip register_restore` and enter the passphrase when prompted.
+4. Compare counts and inspect records before switching the app to the restored database. The command leaves the running app unchanged. If a restore fails, MySQL may retain empty tables. Retry with another empty database.
 
 ## Classes and Excel rosters
 
@@ -115,7 +165,7 @@ Create a local application account with SELECT, INSERT and UPDATE permissions on
 
 ### Upgrading an existing database
 
-Skip this section for a new database. Stop the old services, back up the database and keep the original Node environment settings. Inspect the existing tables before changing them.
+Phase 6 uses the Phase 5 schema without a migration. Skip this section for a new database. Stop the old services, back up the database and keep the original Node environment settings. Inspect the existing tables before changing them.
 
 - If `cohorts`, `leave_requests` and both `cohort_id` columns exist, skip these migrations.
 - If `timetable`, `corrections` and `subjects.teacher_id` already exist, go directly to **Enable separate classes and leave**.
@@ -237,6 +287,8 @@ This is a loopback-only classroom project. The movement check is a heuristic aga
 Use synthetic data for demos. Protect the workstation, staff provisioning terminal, database, backups and CSV and PDF exports. Set retention and deletion procedures before using real records. The app uses local HTTP and an HttpOnly, SameSite=Strict session cookie. Do not expose these servers to a network.
 
 ## Tests
+
+The browser checks cover the admin overview on desktop and mobile, one-time recovery, session invalidation and encrypted downloads. The MySQL check restores fictional records into a separate database and compares all ten tables with the original snapshot. The Docker check also verifies an encrypted archive inside the register container.
 
 ```sh
 (cd backend-node && npm test)

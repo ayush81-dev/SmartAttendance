@@ -1,4 +1,4 @@
-// Local provisioning keeps the first administrator and password resets out of the public API.
+// The local operator provisions accounts and can reset any password, including an administrator's.
 const readline = require('node:readline/promises');
 const { Writable } = require('node:stream');
 const { connect } = require('./config/db');

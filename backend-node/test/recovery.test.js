@@ -35,6 +35,14 @@ const example = { format: 'SmartAttendance/1', created: new Date().toISOString()
   attendance: [], corrections: [], leave_requests: []
 } };
 
+test('restore rejects invalid timestamps and missing fields before connecting', async () => {
+  for (const created of [null, '2026-02-31T12:00:00.000Z', 'invalid']) {
+    await assert.rejects(restore(null, { ...example, created }), /Unsupported backup format/);
+  }
+  const tables = { ...example.tables, accounts: [{ id: 1 }] };
+  await assert.rejects(restore(null, { ...example, tables }), /Invalid table/);
+});
+
 test('encrypted backup round-trips and rejects wrong passphrases and truncated archives', async () => {
   const password = 'local test passphrase';
   const bytes = await archive(example, password);

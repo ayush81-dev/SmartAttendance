@@ -2,13 +2,20 @@ import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { edit, input, field, control } from './planning.js';
 import { request } from './api.js';
 
-function notice(title, text, code) {
+function notice(title, text, recovery) {
   const dialog = el('notice');
+  const output = el('issued-code');
   el('notice-title').textContent = title;
   el('notice-note').textContent = text;
-  el('issued-code').hidden = !code;
-  el('issued-code').textContent = code || '';
-  dialog.onclose = () => { el('issued-code').textContent = ''; };
+  output.hidden = !recovery;
+  output.textContent = recovery?.code || '';
+  const timeout = recovery && setTimeout(() => dialog.close(), recovery.expiresInMinutes * 60_000);
+  dialog.addEventListener('close', () => {
+    clearTimeout(timeout);
+    output.textContent = '';
+    output.hidden = true;
+    el('notice-title').textContent = '';
+  }, { once: true });
   dialog.showModal();
 }
 
@@ -51,8 +58,9 @@ function adminTool(kind, sample) {
       if (backup) saveFile(response, 'SmartAttendance-' + el('today').dateTime + '.zip');
     },
     reload: () => {
-      if (backup) notice('Backup downloaded', 'Store this archive privately. Verify it using the restore command before relying on it.');
-      else notice('Code for ' + target.value.trim(), 'Share privately. Valid once for 10 minutes through Forgot password? Closing this window hides the code.', response.code);
+      if (backup) notice('Backup download started', 'Store this archive privately. Verify it using the restore command before relying on it.');
+      else notice('Code for ' + target.value.trim(), 'Share privately before closing this window. The account holder can select “Forgot password?” at sign-in and use this code once within ' +
+        response.expiresInMinutes + ' minutes.', response);
       response = null;
     }
   });
