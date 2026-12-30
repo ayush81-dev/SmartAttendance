@@ -4,3 +4,4 @@
 !*.js
 !config/
 !public/
+!schema.sql

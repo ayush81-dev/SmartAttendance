@@ -24,7 +24,18 @@ case "${1:-start}" in
     shift
     compose exec register node staff.js "$@"
     ;;
+  verify)
+    if [ "$#" -ne 2 ] || [ ! -f "$2" ]; then
+      echo 'Usage: sh classroom.sh verify /absolute/path/to/SmartAttendance.zip' >&2
+      exit 2
+    fi
+    case "$2" in
+      /*) file="$2" ;;
+      *) file="$PWD/$2" ;;
+    esac
+    compose run --no-deps --rm --volume "$file:/tmp/register.zip:ro" register node restore.js /tmp/register.zip --verify
+    ;;
   stop) compose down ;;
   status) compose ps ;;
-  *) echo 'Usage: sh classroom.sh start | account | stop | status' >&2; exit 2 ;;
+  *) echo 'Usage: sh classroom.sh start | account | verify | stop | status' >&2; exit 2 ;;
 esac

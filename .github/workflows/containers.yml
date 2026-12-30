@@ -25,6 +25,18 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/session)" = '401'
           docker compose --env-file .classroom.env exec -T register node -e "fetch('http://face:5001/health').then(r=>process.exit(r.ok?0:1))"
           docker compose --env-file .classroom.env exec -T face python - < face-service-python/test_app.py
+          docker compose --env-file .classroom.env exec -T register node - <<'JS'
+          const {connect} = require('./config/db');
+          const {snapshot, archive, decode} = require('./backup');
+          const db = connect(process.env);
+          const secret = require('node:crypto').randomBytes(24).toString('hex');
+          (async () => {
+            require('node:fs').accessSync('schema.sql');
+            const exported = await archive(await snapshot(db), secret);
+            const restored = await decode(exported, secret);
+            require('node:assert/strict').equal(restored.tables.cohorts.length, 1);
+          })().finally(() => db.end());
+          JS
       - name: Stop test services
         if: always()
         run: sh classroom.sh stop
