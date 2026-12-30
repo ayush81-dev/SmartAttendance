@@ -5,9 +5,11 @@ import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { showReport } from './reports.js';
 import { showPlan, reviewMark, edit, field, input, pick } from './planning.js';
 import { importRoster } from './roster-import.js';
+import { showDashboard } from './dashboard.js';
 import { showLeaves, showEligibility } from './academics.js';
 
 const views = {
+  overview: { title: 'Overview', path: '/admin/overview' },
   leave: { title: 'Leave requests', path: '/leave' },
   eligibility: { title: 'Exam eligibility', path: '/eligibility' },
   timetable: { title: 'Timetable', path: '/timetable' },
@@ -20,6 +22,7 @@ const pageSize = 10;
 const subject = el('subject');
 const cohort = el('cohort');
 const checkIn = setupCheckIn(load);
+let nextFilter = '';
 let view, profile, personal, admin, register, records = [], filtered = [], page = 0, sequence = 0, status = '';
 const courseName = () => subject.selectedOptions[0]?.text || '';
 
@@ -38,30 +41,36 @@ function showSubjects() {
 }
 
 function navigate() {
-  const route = location.hash.slice(1);
+  const route = location.hash.slice(1) || (admin ? 'overview' : 'today');
+  const dashboard = admin && route === 'overview';
   const planning = route === 'timetable';
   const academic = route === 'leave' || route === 'eligibility';
-  view = planning || academic ? route : personal ? 'reports' : Object.hasOwn(views, route) ? route : 'today';
+  if (planning || academic || dashboard) view = route;
+  else if (personal) view = 'reports';
+  else view = route !== 'overview' && Object.hasOwn(views, route) ? route : 'today';
   const title = personal && view === 'reports' ? 'My attendance' : views[view].title;
   const reporting = view === 'reports';
   document.title = title + ' · SmartAttendance';
   el('section-name').textContent = title;
   const personalTitles = { leave: 'My requests', eligibility: 'Attendance calculator', reports: profile.name };
-  const fixedTitles = { timetable: 'Weekly timetable', students: 'Class roster' };
+  const fixedTitles = { overview: cohort.selectedOptions[0]?.text, timetable: 'Weekly timetable', students: 'Class roster' };
   el('title').textContent = fixedTitles[view] || (personal ? personalTitles[view] : courseName());
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  el('dashboard').hidden = el('refresh-overview').hidden = el('open-register').hidden = !dashboard;
   el('analytics').hidden = !reporting;
   el('schedule').hidden = !planning;
   el('academic').hidden = !academic;
   el('exam-options').hidden = view !== 'eligibility';
-  el('register').hidden = reporting || planning || academic;
+  el('register').hidden = reporting || planning || academic || dashboard;
   el('day').hidden = view !== 'history';
   el('import').hidden = !admin || view !== 'students';
   el('add').hidden = !admin || !['students', 'today'].includes(view);
-  el('day').value = el('search').value = status = '';
+  el('day').value = el('search').value = '';
+  status = nextFilter;
+  nextFilter = '';
   page = 0;
   load();
 }
@@ -118,6 +127,7 @@ async function load() {
   el('empty').hidden = false;
   el('empty').textContent = el('report').textContent = 'Loading records…';
   records = [];
+  el('dashboard').replaceChildren();
   el('schedule').replaceChildren();
   el('academic').replaceChildren();
   try {
@@ -128,6 +138,13 @@ async function load() {
       }
       el('count').textContent = '';
       el('prev').disabled = el('next').disabled = true;
+      return;
+    }
+    if (view === 'overview') {
+      const data = await request('/admin/overview?cohortId=' + cohort.value);
+      if (current !== sequence) return;
+      setDate(data.date);
+      showDashboard(data, openView);
       return;
     }
     if (view === 'timetable') {
@@ -325,10 +342,22 @@ el('logout').onclick = async () => {
   }
 };
 
+function openView(route, id, filter = '') {
+  nextFilter = filter;
+  if (id) {
+    subject.value = String(id);
+    sessionStorage.setItem('subject', subject.value);
+    showSubjects();
+  }
+  location.hash = route;
+}
+el('open-register').onclick = () => openView('today');
+el('refresh-overview').onclick = load;
+
 function selectSubject() {
   sessionStorage.setItem('subject', subject.value);
   showSubjects();
-  if (view === 'students' || view === 'timetable') location.hash = 'today';
+  if (['overview', 'students', 'timetable'].includes(view)) location.hash = 'today';
   else navigate();
 }
 subject.onchange = selectSubject;
@@ -416,6 +445,8 @@ async function start() {
     el('staff').textContent = name;
     el('initial').textContent = name.slice(0, 1).toUpperCase();
     el('role').textContent = personal ? profile.roll_no : admin ? 'Administrator' : 'Teacher';
+    el('admin-link').hidden = !admin;
+    document.querySelector('.brand').href = admin ? '#overview' : personal ? '#reports' : '#today';
     el('new-class').hidden = el('rename-class').hidden = el('new-subject').hidden = !admin;
     cohort.replaceChildren(...profile.cohorts.map(c => new Option(className(c), c.id)));
     const lastClass = sessionStorage.getItem('cohort');

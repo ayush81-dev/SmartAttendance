@@ -119,6 +119,26 @@ async function request(path, body) {
   const params = new URLSearchParams(query);
   const course = Number(body?.subjectId ?? params.get('subjectId'));
   switch (endpoint) {
+    case '/admin/overview': {
+      const group = Number(params.get('cohortId'));
+      const roster = students.filter(s => s.cohort_id === group);
+      const plan = samplePlan(null, group);
+      const closed = [];
+      const courses = plan.courses.map(course => {
+        const slot = plan.slots.find(s => s.subject_id === course.id && s.weekday_no === 3);
+        const records = historyRows.filter(r => r.course === course.id && r.date >= '2026-12-24');
+        for (const date of new Set(records.map(r => r.date))) {
+          if (date === sampleDate && !closedRosters.has(course.id)) continue;
+          const rows = records.filter(r => r.date === date);
+          closed.push({ date, subjectId: course.id, total: rows.length, present: rows.filter(r => r.present).length });
+        }
+        return { ...slot, ...course,
+          pending: sampleLeaves.filter(l => l.subject_id === course.id && l.status === 'pending').length,
+          checkins: records.filter(r => r.date === sampleDate && r.present).length };
+      });
+      return { sample:true, date:sampleDate, time:'15:30:00', students:roster.length,
+        missingFaces:roster.filter(s => !s.registered).length, courses, closed };
+    }
     case '/session':
       return asStudent ? { ...student, role: 'student', date: sampleDate, cohorts: [sampleClasses[0]], subjects: subjects.filter(s => s.cohort_id === 1) }
         : { username: 'A. Mehta', role: 'admin', subjects: [...subjects], cohorts: sampleClasses, date: sampleDate };

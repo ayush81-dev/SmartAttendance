@@ -3,7 +3,7 @@ const path = require('node:path');
 const express = require('express');
 const QRCode = require('qrcode');
 const { checkAssignment, timetable, changePlan } = require('./timetable');
-const { withClass, setClosed, recentClasses, report, latest, history, correctionLog, correct } = require('./classes');
+const { overview, withClass, setClosed, recentClasses, report, latest, history, correctionLog, correct } = require('./classes');
 const { installSessions, adminOnly } = require('./auth');
 const { Passes, RequestError, studentId, subjectId, studentDetails } = require('./register');
 
@@ -35,6 +35,7 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
   sessions(app, db);
   require('./backup').installBackup(app, db, adminOnly);
 
+  app.get('/admin/overview', adminOnly, async (req, res) => res.json(await overview(db, req.query.cohortId, clock())));
   app.get('/session', async (req, res) => res.json(await sessionData(db, req.staff, clock().date)));
   app.post('/cohorts', adminOnly, async (req, res) => res.json(await saveCohort(db, req.body || {})));
   app.post('/import-students', adminOnly, async (req, res) => res.json(await importStudents(db, req.body || {})));

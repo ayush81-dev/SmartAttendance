@@ -19,6 +19,7 @@
       <button id="new-class" hidden aria-label="New class" title="New class"><svg><use href="icons.svg#plus"/></svg></button>
     </div>
     <nav id="navigation" aria-label="Workspace">
+      <a id="admin-link" href="#overview" hidden><svg><use href="icons.svg#overview"/></svg>Overview</a>
       <a href="#today"><svg><use href="icons.svg#book"/></svg>Daily register</a>
       <a href="#students"><svg><use href="icons.svg#people"/></svg>Students</a>
       <a href="#history"><svg><use href="icons.svg#history"/></svg>History</a>
@@ -49,6 +50,8 @@
         <a id="today-slot" href="#timetable" hidden></a>
       </div>
       <div class="actions">
+        <button id="refresh-overview" hidden><svg><use href="icons.svg#refresh"/></svg>Refresh</button>
+        <button id="open-register" class="primary" hidden>Open register<svg><use href="icons.svg#right"/></svg></button>
         <button id="import" hidden>Import Excel</button>
         <button id="add" hidden><svg><use href="icons.svg#plus"/></svg>Add student</button>
         <button id="finish" hidden>Close class</button>
@@ -63,6 +66,7 @@
       <button class="primary">Calculate</button>
       <label class="exclude"><input id="exclude" type="checkbox">Exclude absences covered by approved leave</label>
     </form>
+    <section id="dashboard" aria-label="Class overview" hidden></section>
     <section id="academic" aria-live="polite" hidden></section>
     <section id="schedule" aria-label="Weekly timetable" hidden></section>
     <section id="summary" aria-label="Today's attendance">
@@ -147,6 +151,12 @@
       <button class="primary" id="submit-edit">Save changes</button>
     </form>
     <div id="audit"></div>
+  </dialog>
+  <dialog id="notice" aria-labelledby="notice-title">
+    <h2 id="notice-title"></h2>
+    <p id="notice-note"></p>
+    <output id="issued-code" hidden></output>
+    <form method="dialog"><button class="primary">Done</button></form>
   </dialog>
   <div role="status" id="toast" hidden></div>
 </body>

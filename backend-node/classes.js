@@ -174,4 +174,25 @@ async function correct(db, account, body, now) {
   }, account);
 }
 
-module.exports = { withClass, setClosed, recentClasses, monthRange, report, latest, history, correctionLog, correctionDetails, correct };
+async function overview(db, cohortId, {date, time}) {
+  const cohort = subjectId(cohortId);
+  const [[roster]] = await db.execute(`
+    SELECT COUNT(*) AS students, COUNT(*) - COUNT(face_encoding) AS missingFaces
+    FROM students WHERE cohort_id=?`, [cohort]);
+  const [courses] = await db.execute(`
+    SELECT s.id, s.name, a.username AS teacher, LEFT(t.starts,5) AS starts, LEFT(t.ends,5) AS ends, t.room,
+      (SELECT COUNT(*) FROM leave_requests l WHERE l.subject_id=s.id AND l.status='pending') AS pending,
+      (SELECT COUNT(*) FROM attendance x WHERE x.subject_id=s.id AND x.date=? AND x.status='present') AS checkins
+    FROM subjects s LEFT JOIN accounts a ON a.id=s.teacher_id
+    LEFT JOIN timetable t ON t.subject_id=s.id AND t.weekday_no=WEEKDAY(?) + 1
+    WHERE s.cohort_id=? ORDER BY t.starts IS NULL, t.starts, s.name`, [date, date, cohort]);
+  // Reuse the report's effective marks, including manual corrections and the closed roster.
+  const [closed] = await db.execute(`
+    SELECT d.subject_id AS subjectId, d.date, COUNT(*) AS total, CAST(SUM(${effective}) AS UNSIGNED) AS present
+    ${marks} JOIN subjects s ON s.id=d.subject_id
+    WHERE s.cohort_id=? AND d.closed_by IS NOT NULL AND d.date BETWEEN DATE_SUB(?,INTERVAL 6 DAY) AND ?
+    GROUP BY d.subject_id, d.date ORDER BY d.date`, [cohort,date,date]);
+  return { ...roster, courses, closed, date, time };
+}
+
+module.exports = { overview, withClass, setClosed, recentClasses, monthRange, report, latest, history, correctionLog, correctionDetails, correct };

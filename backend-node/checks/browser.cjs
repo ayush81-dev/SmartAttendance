@@ -80,6 +80,8 @@ async function run() {
     assert.equal((await page.request.get(url + '/students')).status(), 401);
     await page.goto(url);
     await signIn('admin');
+    await page.getByRole('heading', { name: 'Today’s classes' }).waitFor();
+    await button('Open register').click();
     await checkPlan(page, url);
     await page.getByText(/Add your first student/).waitFor();
     await button('New subject').click();
@@ -99,6 +101,8 @@ async function run() {
     await button('Sign out').click();
     await signIn('teacher');
     assert.equal(await button('Add student').count(), 0);
+    assert.equal((await page.request.get(url + '/admin/overview?cohortId=1')).status(), 403);
+    assert.equal(await page.getByRole('link',{name:'Overview'}).count(), 0);
     for (const path of ['/admin/private/recovery', '/admin/private/backup']) {
       assert.equal((await page.request.post(url + path, { data: {adminPassword:password} })).status(), 403);
     }
@@ -179,6 +183,12 @@ async function run() {
     await page.getByLabel('Username').waitFor();
     await seedLayout(db);
     await signIn('admin');
+    await page.locator('.desk-link').first().waitFor();
+    const summary = await (await page.request.get(url + '/admin/overview?cohortId=1')).json();
+    assert.equal(summary.students, 14);
+    assert.equal(summary.courses.find(c => c.id === 1).pending, 1);
+    assert.equal(summary.closed.find(d => d.subjectId === 1).present, 1);
+    assert.equal(summary.closed.find(d => d.subjectId === 1).total, 1);
     await button('Operating Systems').click();
     await page.locator('#rows .past').first().waitFor();
     for (const width of [1366, 390]) {
@@ -249,6 +259,19 @@ async function checkPreview(browser, errors) {
     return route.fulfill({ contentType: 'text/html', body: html });
   });
   await page.goto('http://preview.test/');
+  await page.locator('.lesson-line').first().waitFor();
+  assert.equal(await page.locator('.lesson-line').count(), 3);
+  for (const width of [1366,375]) {
+    await page.setViewportSize({width,height:900});
+    await snapshot(page, 'dashboard' + width);
+  }
+  await page.getByRole('button',{name:/Database backup/}).click();
+  await page.getByText(/offline sample has no database/).waitFor();
+  await page.getByRole('button',{name:'Done'}).click();
+  await page.locator('.desk-link').filter({ hasText:'Face registration' }).click();
+  await page.getByText('1–1 of 1',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Overview'}).click();
+  await page.locator('.lesson-line').filter({hasText:'Operating Systems'}).click();
   await page.locator('#rows tr').first().waitFor();
   assert.match(await page.locator('#today-slot').innerText(), /B-204/);
   await page.getByText('Close class', { exact: true }).click();
@@ -432,9 +455,15 @@ async function checkBackup(page, url, db, password) {
   const endpoint = url + '/admin/private/backup';
   const denied = await page.request.post(endpoint, {data:{adminPassword:'incorrect-password',passphrase}});
   assert.equal(denied.status(), 403);
-  const result = await page.request.post(endpoint, {data:{adminPassword:password,passphrase}});
-  assert.equal(result.status(), 200);
-  const data = await decode(await result.body(), passphrase);
+  await page.getByRole('link', {name:'Overview'}).click();
+  await page.getByRole('button', {name:/Database backup/}).click();
+  await page.getByLabel('Your administrator password').fill(password);
+  await page.getByLabel(/Backup passphrase/).fill(passphrase);
+  await page.getByLabel('Repeat passphrase').fill(passphrase);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', {name:'Download encrypted ZIP'}).click();
+  const data = await decode(require('node:fs').readFileSync(await (await download).path()), passphrase);
+  await page.getByRole('button', {name:'Done'}).click();
   assert.deepEqual(data.tables, (await snapshot(db)).tables);
   assert.equal(data.tables.corrections.length, 2);
   assert.ok(data.tables.leave_requests.length > 0);
@@ -457,8 +486,14 @@ async function checkRecovery(page, url, browser, password) {
   assert.equal((await learner.request.post(url + '/login', {data:{username,password}})).status(), 200);
   const issue = async target => page.request.post(url + '/admin/private/recovery', { data:{username:target,adminPassword:password} });
   assert.equal((await issue('admin')).status(), 404);
-  const {code} = await (await issue(username)).json();
+  await page.getByRole('button', {name:/Account recovery/}).click();
+  await page.getByLabel('Student or teacher username').fill(username);
+  await page.getByLabel('Your administrator password').fill(password);
+  await page.getByRole('button',{name:'Issue one-time code'}).click();
+  await page.locator('#issued-code').waitFor();
+  const code = await page.locator('#issued-code').textContent();
   assert.equal(code.length, 24);
+  await page.getByRole('button', {name:'Done'}).click();
   await learner.goto(url + '/login.html');
   await learner.getByText('Forgot password?').click();
   const updated = randomBytes(20).toString('hex');
