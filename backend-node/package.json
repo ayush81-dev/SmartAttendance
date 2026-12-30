@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "test": "node --test",
+    "restore": "node restore.js",
     "preview": "node checks/preview.cjs",
     "start": "node server.js",
     "staff": "node staff.js"

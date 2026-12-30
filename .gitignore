@@ -16,3 +16,6 @@ __pycache__/
 .classroom.env
 SmartAttendance-Preview.html
 backend-node/screens/
+
+# Local register backups
+SmartAttendance*.zip

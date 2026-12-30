@@ -60,7 +60,7 @@ async function run() {
     const button = name => page.getByRole('button', { name, exact: true });
     async function signIn(role) {
       await page.getByLabel('Username').fill(role);
-      await page.getByLabel('Password').fill(password);
+      await page.getByLabel('Password', {exact:true}).fill(password);
       await button('Sign in').click();
       await button('Sign out').waitFor();
     }
@@ -99,6 +99,9 @@ async function run() {
     await button('Sign out').click();
     await signIn('teacher');
     assert.equal(await button('Add student').count(), 0);
+    for (const path of ['/admin/private/recovery', '/admin/private/backup']) {
+      assert.equal((await page.request.post(url + path, { data: {adminPassword:password} })).status(), 403);
+    }
     assert.equal((await page.request.post(url + '/subjects', { data: { name: 'Other' } })).status(), 403);
     for (const path of ['/register?subjectId=2', '/report?subjectId=2&month=2026-12', '/attendance?subjectId=2']) {
       assert.equal((await page.request.get(url + path)).status(), 403);
@@ -192,6 +195,8 @@ async function run() {
     assert.equal(exam.rows[0].excused, 1);
     assert.equal(exam.rows[0].present, 1);
     await checkClasses(page, url);
+    await checkBackup(page, url, db, password);
+    await checkRecovery(page, url, browser, password);
     await checkPreview(browser, errors);
     assert.deepEqual(errors, []);
   } finally {
@@ -419,4 +424,52 @@ async function approveLeave(page) {
   await page.getByRole('button', { name:'Approve', exact:true }).click();
   await page.getByRole('button', { name:'Approve request' }).click();
   await page.locator('.leave-line').getByText('Approved').waitFor();
+}
+
+async function checkBackup(page, url, db, password) {
+  const { snapshot, restore, decode } = require('../backup');
+  const passphrase = randomBytes(20).toString('hex');
+  const endpoint = url + '/admin/private/backup';
+  const denied = await page.request.post(endpoint, {data:{adminPassword:'incorrect-password',passphrase}});
+  assert.equal(denied.status(), 403);
+  const result = await page.request.post(endpoint, {data:{adminPassword:password,passphrase}});
+  assert.equal(result.status(), 200);
+  const data = await decode(await result.body(), passphrase);
+  assert.deepEqual(data.tables, (await snapshot(db)).tables);
+  assert.equal(data.tables.corrections.length, 2);
+  assert.ok(data.tables.leave_requests.length > 0);
+  assert.equal(process.env.CI, 'true');
+  const target = connect({ ...process.env, DB_HOST:'127.0.0.1', DB_PORT:'3307', DB_NAME:'restore_test' });
+  try {
+    await restore(target, data);
+    await checkSchema(target);
+    assert.deepEqual((await snapshot(target)).tables, data.tables);
+    await assert.rejects(restore(target, data), /empty database/);
+  } finally {
+    await target.end();
+  }
+}
+
+async function checkRecovery(page, url, browser, password) {
+  const learner = await browser.newPage();
+  learner.setDefaultTimeout(10000);
+  const username = 'student';
+  assert.equal((await learner.request.post(url + '/login', {data:{username,password}})).status(), 200);
+  const issue = async target => page.request.post(url + '/admin/private/recovery', { data:{username:target,adminPassword:password} });
+  assert.equal((await issue('admin')).status(), 404);
+  const {code} = await (await issue(username)).json();
+  assert.equal(code.length, 24);
+  await learner.goto(url + '/login.html');
+  await learner.getByText('Forgot password?').click();
+  const updated = randomBytes(20).toString('hex');
+  await learner.getByLabel('One-time code').fill(code);
+  await learner.getByLabel('New password', {exact:true}).fill(updated);
+  await learner.getByLabel('Confirm password').fill(updated);
+  await learner.getByRole('button',{name:'Reset password'}).click();
+  await learner.getByText(/Password updated/).waitFor();
+  assert.equal((await learner.request.get(url + '/session')).status(), 401);
+  assert.equal((await learner.request.post(url + '/recover', {data:{code,password}})).status(), 400);
+  assert.equal((await learner.request.post(url + '/login', {data:{username,password}})).status(), 401);
+  assert.equal((await learner.request.post(url + '/login', {data:{username,password:updated}})).status(), 200);
+  await learner.close();
 }

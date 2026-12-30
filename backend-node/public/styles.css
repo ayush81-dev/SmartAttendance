@@ -342,3 +342,6 @@ summary { cursor:pointer; color:var(--accent) }
   .decision { display:flex; align-items:center; gap:6px; text-align:left; justify-content:space-between; width:100% }
   .decision .times { margin:0 }
 }
+
+#forgot { background:transparent; border:none; color:var(--accent); font-size:13px }
+.reset-success { color:var(--teal); font-size:13px; margin-bottom:10px }

@@ -16,11 +16,15 @@
     </section>
     <form id="login">
       <h1>Sign in</h1>
-      <p>Use the account issued by your institution.</p>
+      <p id="signin-note">Use the account issued by your institution.</p>
       <label>Username<input name="username" autocomplete="username" autocapitalize="none" maxlength="50" required autofocus></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <label data-reset hidden>One-time code<input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="32" required disabled></label>
+      <label data-reset hidden>New password<input name="nextPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="12–128 characters" required disabled></label>
+      <label data-reset hidden>Confirm password<input name="repeat" type="password" autocomplete="new-password" minlength="12" maxlength="128" required disabled></label>
       <p class="error" id="message" role="alert" hidden></p>
       <button class="primary">Sign in</button>
+      <button id="forgot" type="button">Forgot password?</button>
     </form>
   </main>
 </body>

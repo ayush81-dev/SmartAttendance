@@ -33,6 +33,7 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
     path.join(path.dirname(require.resolve('@zip.js/zip.js/package.json')), 'dist/zip-native.min.js')));
   app.get('/vendor/pdf-lib.js', (req, res) => res.sendFile(require.resolve('pdf-lib/dist/pdf-lib.min.js')));
   sessions(app, db);
+  require('./backup').installBackup(app, db, adminOnly);
 
   app.get('/session', async (req, res) => res.json(await sessionData(db, req.staff, clock().date)));
   app.post('/cohorts', adminOnly, async (req, res) => res.json(await saveCohort(db, req.body || {})));
