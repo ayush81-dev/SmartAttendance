@@ -45,7 +45,7 @@ function tableFor(entries, personal) {
       const dates = node('details');
       dates.append(node('summary', 'Class dates'));
       for (const mark of item.marks) {
-        dates.append(node('p', formatDate(mark.date) + ' · ' + (mark.present ? mark.time.slice(0, 5) : 'Absent')));
+        dates.append(node('p', formatDate(mark.date) + ' · ' + (mark.present ? mark.time?.slice(0, 5) || 'Present' : 'Absent') + (mark.corrected ? ' · Corrected' : '')));
       }
       title.append(dates);
     }

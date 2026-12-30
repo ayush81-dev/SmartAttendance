@@ -6,7 +6,36 @@ const students = [
   'Nitya Verma', 'Arjun Sen', 'Sahil Nair', 'Tara Dutta'
 ].map((name, i) => ({ id: i + 1, name, roll_no: 'CS-' + (201 + i), registered: i !== 6 }));
 const subjects = ['Operating Systems', 'Computer Networks', 'Database Systems']
-  .map((name, i) => ({ id: i + 1, name }));
+  .map((name, i) => ({ id: i + 1, name, teacher_id: i + 1 }));
+const faculty = ['k.sharma', 's.iyer', 'r.das'].map((username, i) => ({ id: i + 1, username }));
+const slots = [[1,1],[1,2],[2,3],[3,1],[3,2],[3,3],[4,1],[4,3],[5,2]].map(([weekday_no, subject_id], i) => ({
+  weekday_no, subject_id, id: i + 1, starts: ['09:00','11:00','14:00'][subject_id - 1],
+  ends: ['10:00','12:00','15:00'][subject_id - 1], room: ['B-204','Lab 3','A-102'][subject_id - 1]
+}));
+let nextSlot = slots.length + 1;
+const revisions = [];
+function samplePlan(body) {
+  if (!body) return {
+    courses: subjects.map(s => ({ ...s, teacher: faculty.find(t => t.id === s.teacher_id)?.username })),
+    teachers: faculty,
+    slots: [...slots].sort((a,b) => a.weekday_no - b.weekday_no || a.starts.localeCompare(b.starts))
+  };
+  if (body.action === 'assign') {
+    subjects.find(s => s.id === body.subjectId).teacher_id = body.teacherId;
+    return;
+  }
+  const index = slots.findIndex(s => s.id === body.id);
+  const { weekday_no, starts, ends, room, subjectId } = body;
+  if (body.action === 'save') {
+    if (starts >= ends) throw new Error('Choose an end time after the start.');
+    if (slots.some(s => s.id !== body.id && s.weekday_no === weekday_no &&
+        (s.subject_id === subjectId || (s.starts < ends && s.ends > starts)))) {
+      throw new Error('Time overlaps another class or this subject already meets that day.');
+    }
+    slots.push({ id: nextSlot++, subject_id: subjectId, weekday_no, starts, ends, room });
+  }
+  if (index >= 0) slots.splice(index, 1);
+}
 const historyRows = [];
 const closedRosters = new Map();
 const student = students[2];
@@ -58,7 +87,7 @@ function getRegister(course) {
   }));
   const rows = roster.map(person => {
     const mark = lessons.find(row => row.student === person.id && row.date === sampleDate);
-    return { ...person, status: mark?.present ? 'present' : 'pending', time: mark?.time };
+    return { ...person, status: mark?.present ? 'present' : 'pending', time: mark?.time, revision: mark?.revision };
   });
   return { date: sampleDate, rows, recent, closed };
 }
@@ -71,13 +100,27 @@ async function request(path, body) {
     case '/session':
       return asStudent ? { ...student, role: 'student', date: sampleDate }
         : { username: 'A. Mehta', role: 'admin', subjects, date: sampleDate };
+    case '/timetable': return samplePlan(body);
+    case '/corrections': {
+      if (!body) return revisions.filter(item => item.course === course &&
+        item.student === Number(params.get('studentId')) && item.date === params.get('classId'));
+      const mark = historyRows.find(r => r.course === course && r.date === body.date && r.student === body.studentId);
+      revisions.unshift({ course, date: mark.date, student: mark.student, reason: body.reason, present: body.present,
+        username: 'A. Mehta', changed_at: sampleDate + ' 15:30:00' });
+      mark.present = body.present;
+      mark.corrected = true;
+      mark.revision = revisions.length;
+      return;
+    }
     case '/register': return getRegister(course);
     case '/report': return getReport(course, params.get('month'));
     case '/students': return [...students].sort((a, b) => a.name.localeCompare(b.name));
     case '/attendance':
-      return historyRows.filter(row => row.course === course && row.present)
-        .map(row => ({ ...students[row.student - 1], ...row, status: 'present' }))
-        .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
+      return historyRows.filter(row => row.course === course &&
+        (row.present || row.date !== sampleDate || closedRosters.has(course)))
+        .map(row => ({ ...students[row.student - 1], ...row, status: row.present ? 'present' : 'absent',
+          revision: row.revision || 0, classId: row.date === sampleDate && !closedRosters.has(course) ? null : row.date }))
+        .sort((a, b) => b.date.localeCompare(a.date) || a.student - b.student);
     case '/class-status':
       if (body.closed) {
         closedRosters.set(course, [...students]);
@@ -93,7 +136,7 @@ async function request(path, body) {
       if (!name || subjects.some(s => s.name.toLowerCase() === name.toLowerCase())) {
         throw new Error('Enter a unique subject name.');
       }
-      const result = { name, id: subjects.length + 1 };
+      const result = { name, id: subjects.length + 1, teacher_id: null };
       subjects.push(result);
       return result;
     }

@@ -232,3 +232,56 @@ summary { cursor:pointer; color:var(--accent) }
   #pdf { padding-inline:10px }
   .identity { background-size:28% auto }
 }
+
+/* Weekly agenda and attendance review */
+.plan-tools,.weekday,.meeting,.assignment,.times,.slot-actions { display:flex; gap:16px; align-items:center }
+.plan-tools { justify-content:space-between; margin:0 0 28px; color:var(--secondary); font-size:13px }
+.weekday,.assignment { border-top:1px solid var(--line) }
+.weekday { align-items:stretch }
+.weekday h3 { margin:0; padding:21px 0; width:19%; font-size:14px; font-weight:600 }
+.weekday h3 small { display:block; color:var(--accent); margin-top:3px }
+.weekday > div { flex:1; min-width:0 }
+.meeting { padding:16px 0; min-height:74px; overflow-wrap:anywhere }
+.meeting + .meeting { border-top:1px solid var(--line) }
+.meeting span { width:23%; flex:none; color:var(--secondary); font-size:13px; white-space:nowrap }
+.meeting small { display:block; color:var(--secondary); font-size:13px; margin-top:2px }
+.slot-actions { margin-left:auto; gap:12px }
+.slot-actions button { color:var(--accent); border:none; padding:0 4px }
+.slot-actions button + button { color:var(--secondary) }
+#schedule h2 { margin:36px 0 18px }
+.assignment { padding:12px 0; overflow-wrap:anywhere }
+.assignment strong { width:42% }
+.assignment span { color:var(--secondary) }
+.assignment button { margin-left:auto; min-width:78px }
+.no-slots { padding:24px 0; color:var(--secondary) }
+#context,.change { margin:10px 0 20px }
+#context,#fields p,#audit small { color:var(--secondary); font-size:13px }
+#fields select { margin-top:6px; width:100%; font-weight:400 }
+.times > label { flex:1; min-width:0 }
+#editor { max-height:90dvh; overflow:auto }
+#editor p,#editor strong,#audit { overflow-wrap:anywhere }
+#audit > div { border-top:1px solid var(--line); margin-top:22px; padding-top:17px; font-size:13px }
+#audit p { margin-top:12px; font-weight:600 }
+#audit small { display:block; font-size:12px; margin-bottom:4px }
+.adjusted { display:block; color:var(--secondary); font-weight:400; font-size:11px }
+@media (max-width:760px) {
+  .plan-tools { align-items:flex-start; flex-wrap:wrap }
+  .weekday { display:block }
+  .weekday h3 { padding:12px 0 0; width:auto; display:flex; align-items:center; gap:10px }
+  .weekday h3 small { margin:0 }
+  .meeting { flex-wrap:wrap; gap:8px; padding:12px 0 }
+  .meeting span { width:103px; font-size:12px }
+  .meeting > div:first-of-type { flex:1; min-width:100px }
+  .slot-actions { justify-content:flex-end; width:100% }
+  .slot-actions button { height:30px }
+  .assignment { gap:7px; font-size:12px }
+  nav { flex-wrap:nowrap; overflow-x:auto }
+  nav a { white-space:nowrap; flex:none }
+  nav a svg { display:none }
+  #register:has(#day:not([hidden])) .person { width:30% }
+}
+@media (max-width:540px) {
+  nav a { font-size:11px; padding-inline:4px }
+  .history-date { font-size:11px; text-align:left }
+  #register:has(#day:not([hidden])) td { padding-inline:3px }
+}

@@ -4,7 +4,10 @@ import { setupCheckIn } from './check-in.js';
 import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { showReport } from './reports.js';
 
+import { showPlan, reviewMark } from './planning.js';
+
 const views = {
+  timetable: { title: 'Timetable', path: '/timetable' },
   today: { title: 'Daily register', path: '/register' },
   students: { title: 'Students', path: '/students' },
   history: { title: 'Attendance history', path: '/attendance' },
@@ -32,18 +35,20 @@ function showSubjects() {
 
 function navigate() {
   const route = location.hash.slice(1);
-  view = personal ? 'reports' : Object.hasOwn(views, route) ? route : 'today';
-  const title = personal ? 'My attendance' : views[view].title;
+  const planning = route === 'timetable';
+  view = planning ? 'timetable' : personal ? 'reports' : Object.hasOwn(views, route) ? route : 'today';
+  const title = personal && !planning ? 'My attendance' : views[view].title;
   const reporting = view === 'reports';
   document.title = title + ' · SmartAttendance';
   el('section-name').textContent = title;
-  el('title').textContent = personal ? profile.name : view === 'students' ? 'Class roster' : courseName();
+  el('title').textContent = planning ? 'Weekly timetable' : personal ? profile.name : view === 'students' ? 'Class roster' : courseName();
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   el('analytics').hidden = !reporting;
-  el('register').hidden = reporting;
+  el('schedule').hidden = !planning;
+  el('register').hidden = reporting || planning;
   el('day').hidden = view !== 'history';
   el('add').hidden = !admin || !['students', 'today'].includes(view);
   el('day').value = el('search').value = status = '';
@@ -61,7 +66,7 @@ function updateSummary() {
   const segments = Math.min(total, 80);
   el('strip').replaceChildren(...Array.from({ length: segments }, (_, i) =>
     node('i', '', i < Math.round(present * segments / total) ? 'filled' : '')));
-  el('finish').hidden = !total;
+  el('finish').hidden = !total || (register.closed && records.some(row => row.revision));
   el('finish').textContent = register.closed ? 'Reopen class' : 'Close class';
   el('scan').hidden = register.closed;
   el('summary').hidden = false;
@@ -74,7 +79,8 @@ function tableHead() {
   }
   columns.push(view === 'students' ? 'Face registration' : view === 'today' ? 'Today' : 'Status');
   if (view !== 'students') columns.push('Check-in');
-  columns.push(view === 'history' ? 'Date' : 'Action');
+  if (view === 'history') columns.push('Date');
+  columns.push('Action');
   el('columns').replaceChildren(...columns.map((label, index) => {
     if (label.match(/^\d{4}-/)) {
       const cell = node('th', formatDate(label).slice(0, -5), 'past');
@@ -96,7 +102,20 @@ async function load() {
   el('empty').hidden = false;
   el('empty').textContent = el('report').textContent = 'Loading records…';
   records = [];
+  el('schedule').replaceChildren();
   try {
+    if (view === 'timetable') {
+      const plan = await request('/timetable');
+      if (current === sequence) showPlan(plan, profile, load);
+      return;
+    }
+    if (!personal && !subject.value) {
+      el('title').textContent = 'No subjects assigned';
+      el('empty').textContent = el('report').textContent = 'Ask an administrator to assign a subject in Timetable, then reload this page.';
+      el('count').textContent = '';
+      el('prev').disabled = el('next').disabled = true;
+      return;
+    }
     const params = new URLSearchParams();
     if (!personal && view !== 'students') params.set('subjectId', subject.value);
     if (view === 'reports') params.set('month', el('month').value);
@@ -108,11 +127,13 @@ async function load() {
     }
     register = view === 'today' ? data : null;
     const states = view === 'students' ? ['Registered', 'Not registered']
-      : ['Present', view === 'history' ? 'Incomplete' : register.closed ? 'Absent' : 'Pending'];
+      : view === 'history' ? ['Present', 'Absent', 'Incomplete']
+        : ['Present', register.closed ? 'Absent' : 'Pending'];
     if (!states.includes(status)) status = '';
     records = (register ? data.rows : data).map(row => {
       const positive = view === 'students' ? !!row.registered : row.status === 'present';
-      return { ...row, state: states[positive ? 0 : 1], positive };
+      const state = view === 'history' && row.status === 'incomplete' ? 'Incomplete' : states[positive ? 0 : 1];
+      return { ...row, state, positive };
     });
     if (register) {
       setDate(data.date);
@@ -146,7 +167,15 @@ function showError(error) {
 
 function action(row) {
   const cell = node('td', '', 'action');
-  if (register && (row.positive || register.closed)) {
+  if (view === 'history') {
+    if (!row.classId) cell.textContent = '—';
+    else {
+      const button = node('button', row.revision ? 'Review' : 'Correct');
+      button.setAttribute('aria-label', button.textContent + ' ' + row.name + ' on ' + row.date);
+      button.onclick = () => reviewMark(row, subject.value, courseName(), load);
+      cell.append(button);
+    }
+  } else if (register && (row.positive || register.closed)) {
     cell.textContent = '—';
   } else if (!admin && !row.registered) {
     cell.textContent = 'Ask admin';
@@ -180,10 +209,12 @@ function renderRow(row) {
   const label = node('span', row.state, row.positive ? 'good' : row.state === 'Absent' ? 'low' : 'waiting');
   label.prepend(icon(row.positive ? 'check' : row.state === 'Absent' ? 'close' : 'clock'));
   state.append(label);
+  if (row.revision) state.append(node('small', 'Corrected', 'adjusted'));
   if (row.time) state.append(node('small', row.time.slice(0, 5), 'mobile-time'));
   tr.append(state);
   if (view !== 'students') tr.append(node('td', row.time?.slice(0, 5) || '—', 'time'));
-  tr.append(view === 'history' ? node('td', formatDate(row.date), 'history-date') : action(row));
+  if (view === 'history') tr.append(node('td', formatDate(row.date), 'history-date'));
+  tr.append(action(row));
   return tr;
 }
 
@@ -209,9 +240,9 @@ function render() {
 function download() {
   const rows = filtered.map(row => view === 'students'
     ? [row.name, row.roll_no, row.state]
-    : [courseName(), row.name, row.roll_no, row.state, row.time, row.date || el('today').dateTime]);
+    : [courseName(), row.name, row.roll_no, row.state, row.time, row.date || el('today').dateTime, row.revision ? 'Yes' : 'No']);
   const headings = view === 'students' ? ['Student', 'Roll number', 'Face registration']
-    : ['Subject', 'Student', 'Roll number', 'Status', 'Check-in', 'Date'];
+    : ['Subject', 'Student', 'Roll number', 'Status', 'Check-in', 'Date', 'Corrected'];
   const file = new Blob(['\ufeff', csv([headings, ...rows])], { type: 'text/csv;charset=utf-8' });
   saveFile(file, `${view}-${subject.value}-${el('day').value || el('today').dateTime}.csv`);
 }
@@ -263,7 +294,7 @@ el('logout').onclick = async () => {
 function selectSubject() {
   sessionStorage.setItem('subject', subject.value);
   showSubjects();
-  if (view === 'students') location.hash = 'today';
+  if (view === 'students' || view === 'timetable') location.hash = 'today';
   else navigate();
 }
 subject.onchange = selectSubject;
@@ -311,7 +342,8 @@ async function start() {
     el('new-subject').hidden = !admin;
     el('courses').hidden = personal;
     if (personal) {
-      el('navigation').replaceChildren(node('a', 'My attendance'));
+      const timetableLink = el('navigation').querySelector('a[href="#timetable"]');
+      el('navigation').replaceChildren(node('a', 'My attendance'), timetableLink);
       el('navigation').firstChild.href = '#reports';
       el('navigation').firstChild.prepend(icon('chart'));
     } else {

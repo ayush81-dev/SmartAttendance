@@ -237,8 +237,34 @@ async function checkPreview(browser, errors) {
   await page.getByText('Reopen class').waitFor();
   await page.locator('#scan').waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: 'Students', exact: true }).click();
+  await page.getByRole('heading', { name: 'Class roster' }).waitFor();
   await page.getByRole('searchbox').fill('CS-203');
   await page.getByText('1–1 of 1', { exact: true }).waitFor();
+  await page.getByRole('link', { name: 'History' }).click();
+  await page.getByRole('button', { name: 'Correct Ananya Patel on 2026-12-30' }).click();
+  await page.getByLabel('Reason for correction').fill('Verified on classroom sheet');
+  await page.getByRole('button', { name: 'Mark present' }).click();
+  await page.getByRole('button', { name: 'Review Ananya Patel on 2026-12-30' }).click();
+  await page.getByText('Verified on classroom sheet').waitFor();
+  await page.getByRole('button', { name: 'Close editor' }).click();
+  await snapshot(page, 'history-mobile');
+  await page.getByRole('link', { name: 'Timetable' }).click();
+  await page.getByRole('button', { name: 'Add class time' }).click();
+  await page.getByLabel('Day of week').selectOption('6');
+  await page.getByLabel('Room (optional)').fill('Test hall');
+  await page.getByRole('button', { name: 'Save class time' }).click();
+  await page.getByText(/Test hall/).waitFor();
+  await snapshot(page, 'timetable-mobile');
+  await page.locator('.assignment button').first().click();
+  await page.getByLabel('Teacher account').selectOption('2');
+  await page.getByRole('button', { name: 'Save assignment' }).click();
+  await page.getByText('s.iyer · Test hall').waitFor();
+  await page.setViewportSize({ width: 1300, height: 850 });
+  await snapshot(page, 'weekly');
+  await page.getByText('View as student').click();
+  await page.getByRole('link', { name: 'My attendance' }).waitFor();
+  await page.getByText('s.iyer · Test hall').waitFor();
+  assert.equal(await page.locator('#schedule button').count(), 0);
   assert.deepEqual(requests, ['http://preview.test/']);
 }
 
