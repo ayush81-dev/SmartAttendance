@@ -19,12 +19,25 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and start the isolated stack
         run: sh classroom.sh start
-      - name: Check the login page, protected API and internal face service
+      - name: Run the Node tests against the built register image
+        run: |
+          docker compose --env-file .classroom.env run --rm --no-deps -T \
+            --volume "$PWD/backend-node/test:/srv/register/test:ro" register node --test
+      - name: Check the login page, browser modules and protected API
         run: |
           curl -fsS http://127.0.0.1:3000/login.html | grep 'Sign in'
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/session)" = '401'
+          for asset in app.js forms.js ui.js records.mjs; do
+            curl -fsS "http://127.0.0.1:3000/$asset" | cmp - "backend-node/public/$asset"
+          done
+          for endpoint in session students register report; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000/$endpoint")" = '401'
+          done
+      - name: Check the internal face service and run its Python tests
+        run: |
           docker compose --env-file .classroom.env exec -T register node -e "fetch('http://face:5001/health').then(r=>process.exit(r.ok?0:1))"
           docker compose --env-file .classroom.env exec -T face python - < face-service-python/test_app.py
+      - name: Verify encrypted backup round trip
+        run: |
           docker compose --env-file .classroom.env exec -T register node - <<'JS'
           const {connect} = require('./config/db');
           const {snapshot, archive, decode} = require('./backup');
