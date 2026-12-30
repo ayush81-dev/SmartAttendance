@@ -1,12 +1,15 @@
-const { RequestError, subjectId } = require('./register');
+const { RequestError, subjectId, studentId } = require('./register');
+
+const { checkAssignment } = require('./timetable');
 
 // Lock just the chosen subject. Camera inference happens before taking this lock.
-async function withClass(db, subject, date, work) {
+async function withClass(db, subject, date, work, account = {}) {
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
-    const [[course]] = await conn.execute('SELECT id FROM subjects WHERE id = ? FOR UPDATE', [subject]);
+    const [[course]] = await conn.execute('SELECT id, teacher_id FROM subjects WHERE id = ? FOR UPDATE', [subject]);
     if (!course) throw new RequestError(404, 'Subject not found.');
+    checkAssignment(account, course);
     const [[day]] = await conn.execute(
       'SELECT id, closed_by FROM class_days WHERE subject_id = ? AND date = ?', [subject, date]);
     const result = await work(conn, day);
@@ -20,7 +23,7 @@ async function withClass(db, subject, date, work) {
   }
 }
 
-async function setClosed(db, actor, date, body) {
+async function setClosed(db, actor, date, body, account) {
   const subject = subjectId(body?.subjectId);
   if (date !== body.date || typeof body.closed !== 'boolean') {
     throw new RequestError(400, 'Refresh the register before changing class status.');
@@ -31,6 +34,10 @@ async function setClosed(db, actor, date, body) {
     if (!id) {
       const [result] = await conn.execute('INSERT INTO class_days (subject_id, date) VALUES (?, ?)', [subject, date]);
       id = result.insertId;
+    }
+    if (!body.closed) {
+      const [[correction]] = await conn.execute('SELECT id FROM corrections WHERE class_id = ? LIMIT 1', [id]);
+      if (correction) throw new RequestError(409, 'This class has corrections. Make further changes in History.');
     }
     if (body.closed) {
       // Freeze exactly the student IDs seen by this transaction, even if enrollment races the close.
@@ -48,13 +55,19 @@ async function setClosed(db, actor, date, body) {
     }
     await conn.execute('UPDATE class_days SET closed_by = ? WHERE id = ?', [body.closed ? actor : null, id]);
     return { closed: body.closed };
-  });
+  }, account);
 }
 
+// Keep scanner evidence unchanged. Only the latest correction affects the register.
+const latest = `
+  LEFT JOIN corrections c ON c.id = (
+    SELECT MAX(rev.id) FROM corrections rev
+    WHERE rev.class_id = m.class_id AND rev.student_id = m.student_id)`;
+const effective = "COALESCE(c.present, a.id IS NOT NULL)";
 const marks = `
   FROM class_days d JOIN class_members m ON m.class_id = d.id
   LEFT JOIN attendance a ON a.subject_id = d.subject_id AND a.date = d.date
-    AND a.student_id = m.student_id AND a.status = 'present'`;
+    AND a.student_id = m.student_id AND a.status = 'present' ${latest}`;
 
 async function recentClasses(db, subject, date) {
   const [days] = await db.execute(`
@@ -62,7 +75,7 @@ async function recentClasses(db, subject, date) {
     ORDER BY date DESC LIMIT 5`, [subject, date]);
   if (!days.length) return [];
   const [rows] = await db.query(`
-    SELECT d.id, m.student_id, a.id IS NOT NULL AS present ${marks} WHERE d.id IN (?)`, [days.map(d => d.id)]);
+    SELECT d.id, m.student_id, ${effective} AS present ${marks} WHERE d.id IN (?)`, [days.map(d => d.id)]);
   return days.reverse().map(day => ({
     date: day.date,
     marks: Object.fromEntries(rows.filter(row => row.id === day.id).map(row => [row.student_id, !!row.present]))
@@ -84,7 +97,7 @@ async function report(db, account, query) {
   const scope = personal ? 'm.student_id = ?' : 'd.subject_id = ?';
   const key = personal ? account.student_id : subjectId(query.subjectId);
   const [rows] = await db.execute(`
-    SELECT ${field} AS id, d.date, a.time, a.id IS NOT NULL AS present ${marks}
+    SELECT ${field} AS id, d.date, a.time, c.id IS NOT NULL AS corrected, ${effective} AS present ${marks}
     WHERE d.closed_by IS NOT NULL AND d.date >= ? AND d.date < ? AND ${scope}
     ORDER BY d.date, id`, [start, end, key]);
   const [labels] = await db.query(personal
@@ -93,4 +106,64 @@ async function report(db, account, query) {
   return { rows, labels };
 }
 
-module.exports = { withClass, setClosed, recentClasses, monthRange, report };
+async function history(db, course) {
+  // Closed days have an explicit roster. Open and pre-migration days have check-ins only.
+  const [rows] = await db.execute(`
+    SELECT s.id, s.name, s.roll_no, d.date, a.time, IF(${effective}, 'present', 'absent') AS status,
+      d.id AS classId, COALESCE(c.id, 0) AS revision
+    ${marks} JOIN students s ON s.id = m.student_id
+    WHERE d.subject_id = ? AND d.closed_by IS NOT NULL
+    UNION ALL
+    SELECT s.id, s.name, s.roll_no, a.date, a.time, a.status, NULL, 0
+    FROM attendance a JOIN students s ON s.id = a.student_id
+    LEFT JOIN class_days d ON d.subject_id = a.subject_id AND d.date = a.date
+    WHERE a.subject_id = ? AND d.closed_by IS NULL
+    ORDER BY date DESC, roll_no`, [course, course]);
+  return rows;
+}
+
+async function correctionLog(db, query) {
+  const [rows] = await db.execute(`
+    SELECT c.was_present, c.present, c.reason, c.changed_at, a.username
+    FROM corrections c JOIN accounts a ON a.id = c.actor_id JOIN class_days d ON d.id = c.class_id
+    WHERE d.subject_id = ? AND c.class_id = ? AND c.student_id = ? ORDER BY c.id DESC`,
+  [subjectId(query.subjectId), subjectId(query.classId), studentId(query.studentId)]);
+  return rows;
+}
+
+function correctionDetails(body) {
+  const id = studentId(body.studentId);
+  const course = subjectId(body.subjectId);
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+  if (reason.length < 3 || reason.length > 240 || /\p{Cc}/u.test(reason)) {
+    throw new RequestError(400, 'Give a reason in 3–240 characters on one line.');
+  }
+  if (typeof body.present !== 'boolean' || !Number.isSafeInteger(body.revision) || body.revision < 0 ||
+      typeof body.date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(body.date) ||
+      !Number.isFinite(Date.parse(body.date)) || new Date(body.date).toISOString().slice(0,10) !== body.date) {
+    throw new RequestError(400, 'Choose a valid class and attendance status.');
+  }
+  return { id, course, reason };
+}
+
+async function correct(db, account, body, now) {
+  const { id, course, reason } = correctionDetails(body);
+  return withClass(db, course, body.date, async (conn, day) => {
+    if (!day?.closed_by || day.id !== body.classId || body.date > now.date) {
+      throw new RequestError(409, 'Only closed classes can be corrected. Refresh history.');
+    }
+    const [[row]] = await conn.execute(`
+      SELECT ${effective} AS present, COALESCE(c.id, 0) AS revision ${marks}
+      WHERE d.id = ? AND m.student_id = ?`, [day.id, id]);
+    if (!row) throw new RequestError(404, 'Student was outside this class roster.');
+    if (row.revision !== body.revision || !!row.present === body.present) {
+      throw new RequestError(409, 'Mark changed or already saved. Refresh history.');
+    }
+    const [result] = await conn.execute(`
+      INSERT INTO corrections (class_id, student_id, actor_id, was_present, present, reason, changed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`, [day.id, id, account.id, row.present, body.present, reason, now.date + ' ' + now.time]);
+    return { revision: result.insertId };
+  }, account);
+}
+
+module.exports = { withClass, setClosed, recentClasses, monthRange, report, latest, history, correctionLog, correctionDetails, correct };

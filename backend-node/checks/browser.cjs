@@ -80,6 +80,7 @@ async function run() {
     assert.equal((await page.request.get(url + '/students')).status(), 401);
     await page.goto(url);
     await signIn('admin');
+    await checkPlan(page, url);
     await page.getByText(/Add your first student/).waitFor();
     await button('New subject').click();
     await page.getByLabel('Subject name').fill('Operating Systems');
@@ -96,6 +97,13 @@ async function run() {
     await signIn('teacher');
     assert.equal(await button('Add student').count(), 0);
     assert.equal((await page.request.post(url + '/subjects', { data: { name: 'Other' } })).status(), 403);
+    for (const path of ['/register?subjectId=2', '/report?subjectId=2&month=2026-12', '/attendance?subjectId=2']) {
+      assert.equal((await page.request.get(url + path)).status(), 403);
+    }
+    for (const path of ['/class-status', '/generate-qr/1', '/corrections', '/timetable']) {
+      assert.equal((await page.request.post(url + path, { data: { subjectId: 2 } })).status(), 403);
+    }
+    assert.equal((await (await page.request.get(url + '/session')).json()).subjects.length, 1);
     await button('General').click();
     await page.getByText('0%', { exact: true }).waitFor();
     await checkIn();
@@ -128,6 +136,7 @@ async function run() {
     await db.execute("INSERT INTO students (name, roll_no) VALUES ('New Student','T-02')");
     const closed = await page.request.get(url + '/register?subjectId=1');
     assert.equal((await closed.json()).rows.length, 1, 'Later enrollments must not appear absent');
+    await checkCorrections(page, url, db);
     await page.getByRole('link', { name: 'Reports' }).click();
     await page.getByText('At or above 75%').waitFor();
     const downloading = page.waitForEvent('download', { timeout: 10000 });
@@ -140,7 +149,7 @@ async function run() {
       SELECT 'student', 'student', ?, id FROM students WHERE roll_no = 'T-01'`, [await hashPassword(password)]);
     await signIn('student');
     await page.getByText('At or above 75%').waitFor();
-    for (const path of ['/students', '/register?subjectId=1', '/attendance?subjectId=1']) {
+    for (const path of ['/students', '/register?subjectId=1', '/attendance?subjectId=1', '/corrections?subjectId=1']) {
       assert.equal((await page.request.get(url + path)).status(), 403);
     }
     assert.equal((await page.request.post(url + '/class-status', { data: {} })).status(), 403);
@@ -231,4 +240,44 @@ async function checkPreview(browser, errors) {
   await page.getByRole('searchbox').fill('CS-203');
   await page.getByText('1–1 of 1', { exact: true }).waitFor();
   assert.deepEqual(requests, ['http://preview.test/']);
+}
+
+async function checkPlan(page, url) {
+  const plan = async () => (await page.request.get(url + '/timetable')).json();
+  const edit = async data => (await page.request.post(url + '/timetable', { data })).status();
+  const [{ id }] = (await plan()).teachers;
+  const assignment = { action: 'assign', subjectId: 1, teacherId: id, previous: null };
+  assert.equal(await edit(assignment), 200);
+  assert.equal(await edit(assignment), 409);
+  const slot = { action: 'save', subjectId: 1, weekday_no: 3, starts: '09:00', ends: '10:00', room: 'B-12' };
+  assert.equal(await edit(slot), 200);
+  assert.equal(await edit(slot), 409);
+  const first = (await plan()).slots[0];
+  assert.equal(first.starts, '09:00');
+  assert.equal(await edit({ ...slot, id: first.id, room: 'Annex' }), 200);
+  assert.equal(await edit({ action: 'remove', subjectId: 1, id: first.id }), 409);
+  assert.equal((await plan()).slots[0].room, 'Annex');
+}
+
+async function checkCorrections(page, url, db) {
+  const date = schoolClock()().date;
+  const read = async path => (await page.request.get(url + path)).json();
+  const change = async data => (await page.request.post(url + '/corrections', { data })).status();
+  const [row] = await read('/attendance?subjectId=1');
+  const body = { classId: row.classId, subjectId: 1, studentId: row.id, date,
+    present: false, revision: 0, reason: 'Duplicate attendance identified' };
+  assert.equal(await change({ ...body, studentId: 2 }), 404);
+  assert.equal(await change(body), 200);
+  const report = await read('/report?subjectId=1&month=' + date.slice(0, 7));
+  assert.equal(report.rows[0].present, 0);
+  assert.equal((await read('/register?subjectId=1')).rows[0].status, 'absent');
+  const mark = (await read('/attendance?subjectId=1'))[0];
+  assert.equal(await change({ ...body, present: true }), 409);
+  assert.equal(await change({ ...body, present: true, revision: mark.revision, reason: 'Roll number confirmed' }), 200);
+  const log = await read('/corrections?subjectId=1&classId=' + row.classId + '&studentId=' + row.id);
+  assert.equal(log.length, 2);
+  assert.equal(log[0].username, 'teacher');
+  const [[raw]] = await db.query('SELECT status, face_verified FROM attendance WHERE subject_id=1');
+  assert.equal(raw.status, 'present');
+  assert.equal(raw.face_verified, 1);
 }

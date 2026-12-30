@@ -147,7 +147,8 @@ test('startup checks account, subject and attendance constraints', async () => {
   indexes.pop();
   indexes.push({ tbl: 'attendance', cols: 'date,student_id,subject_id' },
     { tbl: 'accounts', cols: 'username' }, { tbl: 'class_days', cols: 'date,subject_id' },
-    { tbl: 'class_members', cols: 'class_id,student_id' }, { tbl: 'subjects', cols: 'name' });
+    { tbl: 'class_members', cols: 'class_id,student_id' }, { tbl: 'subjects', cols: 'name' },
+    { tbl: 'timetable', cols: 'subject_id,weekday_no' }, { tbl: 'corrections', cols: 'id' });
   await checkSchema(db);
 });
 

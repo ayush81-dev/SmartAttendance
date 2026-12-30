@@ -1,7 +1,8 @@
 const path = require('node:path');
 const express = require('express');
 const QRCode = require('qrcode');
-const { setClosed, recentClasses, withClass, report } = require('./classes');
+const { checkAssignment, timetable, changePlan } = require('./timetable');
+const { withClass, setClosed, recentClasses, report, latest, history, correctionLog, correct } = require('./classes');
 const { installSessions, adminOnly } = require('./auth');
 const { Passes, RequestError, studentId, subjectId, studentDetails } = require('./register');
 
@@ -36,8 +37,24 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
       if (!profile) throw new RequestError(403, 'Student account is no longer linked.');
       return res.json({ role: 'student', ...profile, date: clock().date });
     }
-    const [subjects] = await db.query('SELECT id, name FROM subjects ORDER BY id');
+    const [subjects] = req.staff.role === 'teacher'
+      ? await db.execute('SELECT id, name FROM subjects WHERE teacher_id = ? ORDER BY id', [req.staff.id])
+      : await db.query('SELECT id, name FROM subjects ORDER BY id');
     res.json({ username: req.staff.username, role: req.staff.role, subjects, date: clock().date });
+  });
+
+  app.get('/timetable', async (req, res) => res.json(await timetable(db, req.staff)));
+  app.post('/timetable', adminOnly, async (req, res) => res.json(await changePlan(db, req.body)));
+
+  // Refresh access on each request, including passes issued before reassignment.
+  app.use(async (req, res, next) => {
+    if (req.staff.role !== 'teacher') return next();
+    const value = req.method === 'POST' ? req.body?.subjectId : req.query.subjectId;
+    if (value !== undefined) {
+      const [[course]] = await db.execute('SELECT teacher_id FROM subjects WHERE id = ?', [subjectId(value)]);
+      checkAssignment(req.staff, course);
+    }
+    next();
   });
 
   app.get('/report', async (req, res) => res.json(await report(db, req.staff, req.query)));
@@ -49,7 +66,7 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
   });
 
   app.post('/class-status', async (req, res) => {
-    res.json(await setClosed(db, req.staff.id, clock().date, req.body));
+    res.json(await setClosed(db, req.staff.id, clock().date, req.body, req.staff));
   });
 
   app.post('/subjects', adminOnly, async (req, res) => {
@@ -92,6 +109,10 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
   });
 
   app.get('/students', async (req, res) => {
+    if (req.staff.role === 'teacher') {
+      const [[assigned]] = await db.execute('SELECT id FROM subjects WHERE teacher_id = ? LIMIT 1', [req.staff.id]);
+      if (!assigned) throw new RequestError(403, 'Ask your administrator to assign a subject.');
+    }
     const [rows] = await db.query(`
       SELECT id, name, roll_no, created_at, face_encoding IS NOT NULL AS registered
       FROM students ORDER BY name, id`);
@@ -103,24 +124,21 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
     const course = await subject(req.query.subjectId);
     const [rows] = await db.execute(`
       SELECT s.id, s.name, s.roll_no, s.face_encoding IS NOT NULL AS registered,
-             a.time, COALESCE(a.status, 'pending') AS status, d.closed_by IS NOT NULL AS closed
+             a.time, IF(c.id IS NULL, COALESCE(a.status, 'pending'), IF(c.present,'present','absent')) AS status,
+             d.closed_by IS NOT NULL AS closed, c.id AS revision
       FROM students s
       LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ?
       LEFT JOIN class_days d ON d.date = ? AND d.subject_id = ?
       LEFT JOIN class_members m ON m.class_id = d.id AND m.student_id = s.id
+      ${latest}
       WHERE d.closed_by IS NULL OR m.student_id IS NOT NULL
       ORDER BY s.roll_no, s.id`, [date, course, date, course]);
     res.json({ date, rows, closed: !!rows[0]?.closed, recent: await recentClasses(db, course, date) });
   });
 
-  app.get('/attendance', async (req, res) => {
-    const course = await subject(req.query.subjectId);
-    const [rows] = await db.execute(`
-      SELECT a.id, s.name, s.roll_no, a.date, a.time, a.qr_verified, a.face_verified, a.status
-      FROM attendance a JOIN students s ON a.student_id = s.id
-      WHERE a.subject_id = ? ORDER BY a.date DESC, a.time DESC, a.id DESC`, [course]);
-    res.json(rows);
-  });
+  app.get('/attendance', async (req, res) => res.json(await history(db, await subject(req.query.subjectId))));
+  app.get('/corrections', async (req, res) => res.json(await correctionLog(db, req.query)));
+  app.post('/corrections', async (req, res) => res.json(await correct(db, req.staff, req.body || {}, clock())));
 
   app.post('/register-face', adminOnly, async (req, res) => {
     const id = studentId(req.body?.studentId);
@@ -135,9 +153,10 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
   });
 
   app.post('/generate-qr/:studentId', async (req, res) => {
+    const course = await subject(req.body?.subjectId);
     const row = await student(studentId(req.params.studentId));
     if (!row.face_encoding) throw new RequestError(409, 'Register the student’s face first.');
-    const pass = passes.issue(row.id, await subject(req.body?.subjectId), req.sessionKey);
+    const pass = passes.issue(row.id, course, req.sessionKey);
     const qrCode = await QRCode.toDataURL(pass.token, { width: 320, margin: 4 });
     res.json({ qrCode, expiresAt: pass.expiresAt });
   });
@@ -181,7 +200,7 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes(),
           [time, req.staff.id, id, pass.subject, date]);
         if (!result.affectedRows) throw new RequestError(409, 'Already checked in today.');
       }
-    });
+    }, req.staff);
     res.json({ name: row.name, roll_no: row.roll_no, date, time, status: 'present' });
   });
 
