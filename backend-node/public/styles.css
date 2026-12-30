@@ -56,7 +56,7 @@ nav a[aria-current] { background:var(--tint); font-weight:650; color:var(--accen
 .account div { min-width:0 }
 .account strong,.account div span { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
 .account strong { font-size:13px; color:var(--ink) }
-#logout { margin-left:auto }
+#bell { margin-left:auto }
 #startup { margin:10vh auto; text-align:center }
 body:not(.signin) { padding-left:var(--rail) }
 main { width:min(91%, 1230px); margin:auto; padding-bottom:56px }
@@ -138,10 +138,7 @@ video { width:100%; max-height:42vh; background:var(--ink) }
 .overview { padding:28px 0 14px; align-items:baseline; color:var(--secondary); flex-wrap:wrap }
 .overview strong { color:var(--ink); font-size:32px; letter-spacing:-.04em }
 .overview span.low { margin-left:auto; font-weight:600 }
-figure { margin:5px 0 30px; padding:15px 0; border-block:1px solid var(--line) }
 figcaption,.caption,.no-days { font-size:13px; color:var(--secondary); padding:5px 0 12px }
-.plot { display:flex; gap:clamp(4px,1vw,14px); overflow-x:auto; padding-top:7px; background:repeating-linear-gradient(to bottom,transparent 0 29px,var(--soft) 29px 30px) }
-.bar { display:grid; justify-items:center; gap:6px; flex:1; min-width:22px; max-width:64px; font-size:12px; color:var(--secondary) }
 meter { appearance:none; writing-mode:vertical-lr; direction:rtl; width:100%; height:112px; background:var(--soft); border:none; border-radius:4px }
 meter::-webkit-meter-bar { border:none; background:var(--soft); border-radius:4px }
 meter::-webkit-meter-optimum-value { background:var(--accent) }
@@ -561,6 +558,63 @@ nav a { padding-block:8px }
   .personal-marks summary { padding:5px 0 }
   .overview { padding-top:18px }
   .overview span.low { width:auto; font-size:12px }
-  #report figure { margin-bottom:8px }
-  #report meter { height:76px }
+}
+
+/* Monthly reports */
+.report-charts {
+  display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);
+  gap:clamp(20px,4vw,64px); padding:24px 0; margin:6px 0 24px; border-block:1px solid var(--line);
+}
+.report-charts h2 { font-size:18px; letter-spacing:-.025em; margin-bottom:13px }
+.month-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; text-align:center }
+.month-grid small { font-weight:550; padding-block:4px; color:var(--secondary) }
+.month-grid span,.month-grid button {
+  display:grid; place-items:center; height:37px; padding:0; font-size:13px;
+  color:var(--muted); border-radius:6px; border:none;
+}
+.month-grid span:not(:empty) { background:var(--soft) }
+.attendance-map .full { --tone:#106b5d; color:white }
+.attendance-map .partial { --tone:#b6e3d5; color:#10473e }
+.attendance-map .none { --tone:#ffdac5; color:#85351a }
+.attendance-map .empty { --tone:#e6eceb }
+.month-grid button { background:var(--tone); color-scheme:light; font-weight:600 }
+.month-grid button:enabled:hover { background:var(--tone); box-shadow:inset 0 0 0 2px var(--pine) }
+.month-grid button[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--pine),inset 0 0 0 4px white }
+.map-key { display:flex; flex-wrap:wrap; gap:5px 14px; margin-top:13px }
+.map-key span { color:var(--secondary) !important; font-size:12px }
+.map-key span::before { content:""; display:inline-block; width:10px; height:10px; margin-right:5px; border-radius:2px; background:var(--tone) }
+.day-detail { margin-top:16px; font-size:13px; overflow-wrap:anywhere }
+.day-detail p { padding-top:3px }
+.day-detail details { max-height:165px; overflow:auto }
+.comparison > p,.comparison small { font-size:13px; color:var(--secondary) }
+.subject-rate { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:5px 14px; margin:22px 0 }
+.subject-rate strong { font-weight:600; overflow-wrap:anywhere }
+.subject-rate span,.subject-rate small { text-align:right }
+.rate-track { position:relative }
+.rate-track::after { content:""; position:absolute; left:75%; top:-3px; bottom:-3px; border-left:2px solid var(--pine) }
+.rate-track progress { display:block; appearance:none; width:100%; height:10px; border:none; overflow:hidden; border-radius:3px; background:var(--soft) }
+.rate-track progress::-webkit-progress-bar { background:var(--soft) }
+.rate-track progress::-webkit-progress-value { background:#309681 }
+.rate-track progress::-moz-progress-bar { background:#309681 }
+.roster-tools { display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap }
+.roster-tools button[aria-pressed] { border:none; color:var(--secondary) }
+.roster-tools button[aria-pressed=true] { background:var(--tint); color:var(--accent); font-weight:650 }
+.roster-tools button:last-child { margin-left:auto }
+#notification-list { overflow-wrap:anywhere; margin-top:12px }
+#notification-list h3 { font-size:15px; margin:18px 0 7px; border-top:1px solid var(--line); padding-top:18px }
+#notification-list p { margin-block:6px }
+#close-notifications { padding:0; width:40px; height:40px }
+.alert-link { padding:0; background:none; border:0; color:var(--accent); min-height:42px; font-weight:650 }
+.alert-link::after { content:'→' }
+@media (max-width:760px) {
+  .report-charts { grid-template-columns:minmax(0,1fr); margin-bottom:16px; padding-block:18px }
+  .month-grid button,.month-grid span { height:40px }
+  .month-grid { gap:4px }
+  .subject-rate { margin:14px 0 }
+  .roster-tools button { padding:0 6px; font-size:12px; min-height:40px }
+  .account { gap:0 }
+  #initial { margin-right:4px }
+}
+@media (max-width:360px) {
+  #initial { display:none }
 }

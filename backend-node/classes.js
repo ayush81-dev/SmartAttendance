@@ -111,7 +111,19 @@ async function report(db, account, query, exam = false) {
   const [labels] = await db.query(personal
     ? 'SELECT id, name FROM subjects WHERE cohort_id=(SELECT cohort_id FROM students WHERE id=?) ORDER BY name'
     : 'SELECT id, name, roll_no FROM students WHERE cohort_id=(SELECT cohort_id FROM subjects WHERE id=?) ORDER BY name, id', [key]);
-  return { rows, labels };
+  if (personal || exam || query.compare !== '1') return { rows, labels };
+
+  // Aggregate only visible subjects in the selected class. No other rosters leave MySQL.
+  const teacher = account.role === 'teacher';
+  const [comparison] = await db.execute(`
+    SELECT s.id, s.name, COUNT(*) AS total, CAST(SUM(${effective}) AS UNSIGNED) AS present
+    ${marks} JOIN subjects s ON s.id = d.subject_id
+    WHERE d.closed_by IS NOT NULL AND d.date >= ? AND d.date < ?
+      AND s.cohort_id = (SELECT cohort_id FROM subjects WHERE id = ?)
+      ${teacher ? 'AND s.teacher_id = ?' : ''}
+    GROUP BY s.id, s.name ORDER BY s.name`,
+  teacher ? [start, end, key, account.id] : [start, end, key]);
+  return { rows, labels, comparison };
 }
 
 async function history(db, course) {

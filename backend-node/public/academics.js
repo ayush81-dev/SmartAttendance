@@ -87,6 +87,9 @@ export function showEligibility(data, personal) {
     const result = node('td', 'No counted classes');
     if (score.met) {
       result.textContent = 'Meets ' + threshold + '%';
+      result.append(node('small', score.canMiss
+        ? 'Can miss ' + score.canMiss + (score.canMiss === 1 ? ' class' : ' classes') + ' and stay on target'
+        : 'Attend the next class to stay on target'));
       result.className = 'approved';
       met++;
     } else if (score.met === false) {
@@ -100,5 +103,5 @@ export function showEligibility(data, personal) {
   }
   results.replaceChildren(node('p', met + ' meet the target · ' + below + ' below · ' +
     (entries.length - met - below) + ' without counted classes', 'exam-summary'), table,
-    node('p', 'Estimate based on closed classes in the selected period. Required classes assume enough sessions remain. Your institution decides exam eligibility.', 'caption'));
+    node('p', 'Estimate based on closed classes in the selected period. Forecasts assume consecutive classes and no further exemptions. Your institution decides exam eligibility.', 'caption'));
 }

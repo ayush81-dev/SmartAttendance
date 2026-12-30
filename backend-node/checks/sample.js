@@ -165,7 +165,17 @@ async function request(path, body) {
       return;
     }
     case '/register': return getRegister(course);
-    case '/report': return getReport(course, params.get('month'));
+    case '/report': {
+      const month = params.get('month');
+      const result = getReport(course, month);
+      if (!asStudent && params.get('compare') === '1') {
+        result.comparison = subjects.filter(s => s.cohort_id === sampleClass(course)).map(s => {
+          const rows = getReport(s.id, month).rows;
+          return { id: s.id, name: s.name, total: rows.length, present: rows.filter(r => r.present).length };
+        }).filter(s => s.total);
+      }
+      return result;
+    }
     case '/import-students': {
       const rolls = new Set(students.map(s => s.roll_no));
       const rows = body.rows.map(row => {

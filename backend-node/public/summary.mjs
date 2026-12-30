@@ -1,12 +1,25 @@
-// All rates use eligible, closed classes only. Compare integer counts before rounding.
+import { forecast } from './eligibility.mjs';
+
 export function standing(present, total) {
-  const short = 3 * total - 4 * present;
-  return {
-    total, present,
-    rate: total ? Math.round(1000 * present / total) / 10 : null,
-    below: short > 0,
-    needed: Math.max(short, 0)
-  };
+  const { met, rate, needed, canMiss } = forecast(present, total);
+  return { total, present, rate, below: met === false, needed, canMiss };
+}
+
+// Keep blank weekdays, days with no class and confirmed zero attendance distinct.
+export function calendarCells(month, days) {
+  const [year, number] = month.split('-').map(Number);
+  const first = new Date(Date.UTC(year, number - 1, 1));
+  const offset = (first.getUTCDay() + 6) % 7;
+  const count = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  const byDate = new Map(days.map(day => [day.date, day]));
+  const cells = Array(offset).fill(null);
+  for (let n = 1; n <= count; n++) {
+    const date = month + '-' + String(n).padStart(2, '0');
+    const day = byDate.get(date);
+    const level = !day?.total ? 'empty' : !day.present ? 'none' : day.present === day.total ? 'full' : 'partial';
+    cells.push({ date, n, level, day });
+  }
+  return cells;
 }
 
 export function summarize({ labels, rows }) {

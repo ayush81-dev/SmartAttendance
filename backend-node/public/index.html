@@ -42,6 +42,7 @@
     <p id="install-help" role="status" hidden>Open the browser menu to install SmartAttendance.</p>
     <div class="account">
       <span id="initial"></span><div><strong id="staff"></strong><span id="role"></span></div>
+      <button id="bell" aria-label="Notifications" title="Notifications" aria-haspopup="dialog"><svg><use href="icons.svg#bell"/></svg></button>
       <button id="logout" aria-label="Sign out" title="Sign out"><svg><use href="icons.svg#exit"/></svg></button>
     </div>
   </header>
@@ -168,6 +169,13 @@
     <p id="notice-note"></p>
     <output id="issued-code" hidden></output>
     <form method="dialog"><button class="primary">Done</button></form>
+  </dialog>
+  <dialog id="notifications" aria-labelledby="notification-title">
+    <div class="dialog-head">
+      <h2 id="notification-title">Notifications</h2>
+      <button id="close-notifications" aria-label="Close notifications"><svg><use href="icons.svg#close"/></svg></button>
+    </div>
+    <div id="notification-list" aria-live="polite"></div>
   </dialog>
   <dialog id="more-menu" aria-labelledby="more-title">
     <div class="dialog-head">

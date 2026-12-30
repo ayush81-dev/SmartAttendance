@@ -149,6 +149,11 @@ async function run() {
     await checkCorrections(page, url, db);
     await page.getByRole('link', { name: 'Reports' }).click();
     await page.getByText('At or above 75%').waitFor();
+    const teacherMonth = schoolClock()().date.slice(0, 7);
+    const scoped = await (await page.request.get(url + '/report?subjectId=1&compare=1&month=' + teacherMonth)).json();
+    assert.deepEqual(scoped.comparison.map(row => row.id), [1]);
+    assert.equal(scoped.comparison[0].total, 1);
+    assert.equal(scoped.comparison[0].present, 1);
     const downloading = page.waitForEvent('download', { timeout: 10000 });
     await button('Download PDF').click();
     const file = await downloading;
@@ -199,6 +204,10 @@ async function run() {
     await page.getByRole('link', { name: 'Reports' }).click();
     await page.locator('.breakdown').waitFor();
     await snapshot(page, 'reports');
+    assert.ok(await page.locator('.subject-rate').count() >= 2);
+    await button('Notifications').click();
+    await page.locator('#notification-list h3').first().waitFor();
+    await button('Close notifications').click();
     await button('General').click();
     await approveLeave(page);
     const exam = await (await page.request.get(url + '/eligibility?subjectId=1&end=' + today)).json();
@@ -293,6 +302,13 @@ async function checkPreview(browser, errors) {
   assert.equal((await download).suggestedFilename(), 'attendance-2026-12.pdf');
   await page.setViewportSize({ width: 375, height: 820 });
   await snapshot(page, 'student');
+  assert.equal(await page.locator('.subject-rate').count(), 3);
+  await page.locator('.month-grid button').first().click();
+  await page.locator('.day-detail').getByText(/Operating Systems/).waitFor();
+  assert.equal(await page.locator('.day-detail p').count(), 3);
+  await page.locator('#bell').click();
+  await page.getByRole('button', {name:'Check my attendance'}).click();
+  await page.locator('.personal-marks td.low').first().waitFor();
   const noteWidth = await page.locator('.personal-marks td.low').first().evaluate(td =>
     td.clientWidth / td.parentElement.clientWidth);
   assert.ok(noteWidth > 0.95, 'The attendance advice should span the whole mobile row');
@@ -305,6 +321,19 @@ async function checkPreview(browser, errors) {
   await page.getByRole('link', {name:'My attendance'}).click();
   await page.locator('#report tbody tr').first().waitFor();
   await page.getByText('View as staff').click();
+  await page.locator('#bell').click();
+  await page.locator('#notification-list button').filter({hasText:'below 75%'}).click();
+  await page.getByRole('button', {name:'Export list'}).waitFor();
+  assert.ok(await page.locator('#report tbody tr').count() > 0);
+  assert.equal(await page.locator('#report tbody tr:not(:has(td.low))').count(), 0);
+  const listDownload = page.waitForEvent('download');
+  await page.getByRole('button', {name:'Export list'}).click();
+  const csvFile = await listDownload;
+  assert.equal(csvFile.suggestedFilename(), 'below-75-2026-12.csv');
+  const lines = require('node:fs').readFileSync(await csvFile.path(), 'utf8').trim().split(/\r?\n/);
+  assert.equal(lines.length, 1 + await page.locator('#report tbody tr').count());
+  assert.match(lines.join(' '), /Ananya Patel/);
+  await snapshot(page, 'low-mobile');
   await page.getByRole('link', {name:'Daily register'}).click();
   await page.getByText('Reopen class').waitFor();
   await page.locator('#scan').waitFor({ state: 'hidden' });
@@ -343,6 +372,10 @@ async function checkPreview(browser, errors) {
   await page.getByText('View as staff').click();
   await approveLeave(page);
   await page.getByText('View as student').click();
+  await page.locator('#bell').click();
+  await page.locator('#notification-list').getByText('Approved').waitFor();
+  await snapshot(page, 'alerts');
+  await page.locator('#close-notifications').click();
   await page.getByRole('link', {name:'Eligibility'}).click();
   await page.locator('.exam-table').waitFor();
   await page.getByText('1 on approved leave').waitFor();
@@ -445,6 +478,8 @@ async function checkClasses(page, url) {
   assert.equal(roster[0].roll_no, '00123');
   const subject = (await read('/session')).subjects.find(s => s.cohort_id === 2);
   assert.equal((await read('/register?subjectId=' + subject.id)).rows.length, 1);
+  const empty = await read('/report?compare=1&month=' + schoolClock()().date.slice(0,7) + '&subjectId=' + subject.id);
+  assert.deepEqual(empty.comparison, []);
   assert.equal((await api('/generate-qr/' + roster[0].id, {subjectId:1})).status(), 404);
   const duplicate = {cohortId:2, preview:false, rows:[{name:'Other',roll_no:'00124'}, {name:'Existing',roll_no:'T-01'}]};
   assert.equal((await api('/import-students',duplicate)).status(), 409);

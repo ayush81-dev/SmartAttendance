@@ -2,6 +2,7 @@ import { request } from './api.js';
 import { filterRecords, csv } from './records.mjs';
 import { setupCheckIn } from './check-in.js';
 import { el, node, icon, formatDate, saveFile } from './ui.js';
+import { setupNotifications } from './notifications.js';
 import { showReport } from './reports.js';
 import { showPlan, reviewMark, edit, field, input, pick } from './planning.js';
 import { importRoster } from './roster-import.js';
@@ -188,13 +189,16 @@ async function load() {
       params.set('start', el('exam-from').value);
       params.set('end', el('exam-to').value);
     }
-    if (view === 'reports') params.set('month', el('month').value);
+    if (view === 'reports') {
+      params.set('month', el('month').value);
+      if (!personal) params.set('compare', '1');
+    }
     const data = await request(views[view].path + (params.size ? '?' + params : ''));
     if (current !== sequence) return;
     if (view === 'leave') return showLeaves(data, profile, load);
     if (view === 'eligibility') return showEligibility(data, personal);
     if (view === 'reports') {
-      showReport(data, personal, personal ? profile.name + ' / ' + profile.roll_no : courseName() + ' / ' + cohort.selectedOptions[0].text);
+      showReport(data, personal, personal ? profile.name + ' / ' + profile.roll_no : courseName() + ' / ' + cohort.selectedOptions[0].text, status === 'below');
       return;
     }
     register = view === 'today' ? data : null;
@@ -329,7 +333,20 @@ el('import').onclick = () => importRoster(cohort.value, cohort.selectedOptions[0
 });
 el('refresh').onclick = load;
 el('export').onclick = download;
-el('month').onchange = load;
+el('month').onchange = () => { status = ''; load(); };
+
+const showNotifications = setupNotifications((route, month) => {
+  if (route === 'reports') {
+    el('month').max = month;
+    el('month').value = month;
+  }
+  const hash = '#' + route;
+  nextFilter = route === 'reports' && !personal ? 'below' : '';
+  if (location.hash === hash) navigate();
+  else location.hash = hash;
+});
+el('bell').onclick = () => showNotifications(personal, subject.value, courseName());
+
 el('prev').onclick = () => { page--; render(); };
 el('next').onclick = () => { page++; render(); };
 for (const field of ['search', 'day']) el(field).oninput = () => { page = 0; render(); };
@@ -483,6 +500,7 @@ async function start() {
     cohort.disabled = personal || profile.cohorts.length < 2;
     el('cohort-picker').hidden = !profile.cohorts.length;
     el('courses').hidden = personal;
+    el('bell').hidden = !personal && !profile.subjects.length;
     if (personal) {
       const timetableLink = el('navigation').querySelector('a[href="#timetable"]');
       el('navigation').replaceChildren(node('a', 'My attendance'), timetableLink,
