@@ -25,6 +25,12 @@ function samplePlan(body, group = 1) {
     slots: slots.filter(s => sampleClass(s.subject_id) === group).sort((a,b) => a.weekday_no - b.weekday_no || a.starts.localeCompare(b.starts))
   };
   if (body.action === 'assign') {
+    const other = slots.filter(s => s.subject_id !== body.subjectId &&
+      subjects.find(c => c.id === s.subject_id).teacher_id === body.teacherId);
+    if (body.teacherId && slots.some(s => s.subject_id === body.subjectId && other.some(t =>
+      t.weekday_no === s.weekday_no && t.starts < s.ends && t.ends > s.starts))) {
+      throw new Error('Teacher already has a class at this time.');
+    }
     subjects.find(s => s.id === body.subjectId).teacher_id = body.teacherId;
     return;
   }
@@ -32,10 +38,16 @@ function samplePlan(body, group = 1) {
   const { weekday_no, starts, ends, room, subjectId } = body;
   if (body.action === 'save') {
     if (starts >= ends) throw new Error('Choose an end time after the start.');
-    if (slots.some(s => s.id !== body.id && s.weekday_no === weekday_no &&
-        (s.subject_id === subjectId || (s.starts < ends && s.ends > starts)))) {
-      throw new Error('Time overlaps another class or this subject already meets that day.');
-    }
+    const course = subjects.find(c => c.id === subjectId);
+    const conflict = slots.some(s => {
+      if (s.id === body.id || s.weekday_no !== weekday_no) return false;
+      if (s.subject_id === subjectId) return true;
+      if (s.starts >= ends || s.ends <= starts) return false;
+      const other = subjects.find(c => c.id === s.subject_id);
+      return course.cohort_id === other.cohort_id || (room && room.toLowerCase() === s.room.toLowerCase()) ||
+        (course.teacher_id && course.teacher_id === other.teacher_id);
+    });
+    if (conflict) throw new Error('Check the class, teacher and room for overlapping times.');
     slots.push({ id: nextSlot++, subject_id: subjectId, weekday_no, starts, ends, room });
   }
   if (index >= 0) slots.splice(index, 1);

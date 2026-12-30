@@ -1,6 +1,6 @@
 # SmartAttendance
 
-A subject-wise register for a supervised classroom computer. One class shares a roster across all subjects. Each student can check in once per subject per school day.
+A subject-wise register for a supervised classroom computer. Each department, semester and section has its own roster, subjects and timetable. Each student can check in once per subject per school day.
 
 ## Try the offline preview
 
@@ -12,7 +12,7 @@ npm ci
 npm run preview
 ```
 
-Open `SmartAttendance-Preview.html` in the repository root in a modern browser. The single file includes fictional records for December 2026. Choose **Timetable** to try scheduling or changing a teacher. From **Daily register**, close the class, open **History** and correct a mark. **View as student** shows Ananya Patel's report and read-only timetable. The preview can export CSV and PDF files. It uses no server, database or camera. Reloading resets the sample. Keep real student details out of this file.
+Open `SmartAttendance-Preview.html` in the repository root in a modern browser. The single file includes fictional records for December 2026. Switch between CSE and ECE to see different rosters. Choose **Timetable** to try scheduling or changing a teacher. From **Daily register**, close the class, open **History** and correct a mark. **View as student** shows Ananya Patel's report and read-only timetable. To try a leave decision, submit a request as a student, switch back to staff and select the same subject in CSE. The preview can import Excel and export CSV and PDF files. It uses no server, database or camera. Reloading resets the sample. Keep real student details out of this file.
 
 ## Start locally with Docker
 
@@ -40,31 +40,49 @@ Compose publishes only the register on loopback. MySQL and the face service stay
 
 | Task | Teacher | Admin |
 | --- | --- | --- |
-| View the shared roster | With an assignment | Yes |
+| View rosters | Assigned classes | All classes |
+| Create and rename classes or import Excel rosters | No | Yes |
+| Decide leave requests and estimate exam attendance | Assigned subjects | All subjects |
 | View history, export CSV and correct closed classes | Assigned subjects | All subjects |
 | Schedule classes or assign teachers | No | Yes |
 | Generate a pass and supervise check-in | Assigned subjects | All subjects |
 | Close and reopen today's class or download a monthly report | Assigned subjects | All subjects |
 | Create subjects and students or enroll faces | No | Yes |
 
-Students see the shared read-only timetable and their own **My attendance** report, including class dates, attendance by subject and a personal PDF. One student account links to one enrolled roll number. The API gets that link from the signed-in account.
+Students can request leave, check their eligibility estimate and see their class timetable and their own **My attendance** report, including class dates, attendance by subject and a personal PDF. One student account links to one enrolled roll number. The API gets that link from the signed-in account.
 
 The local operator creates accounts from the terminal. There is no public signup or default password. Sign out before handing over the workstation.
+
+## Classes and Excel rosters
+
+Choose a class from the selector below the school register logo. Admins can use **+** beside the selector to create a department, semester and section combination. Each new class begins with a General subject. **Edit** changes the label of the entire class, including its prior records. Each student belongs to one class. The app does not automatically promote students to another semester.
+
+1. Select the destination class, then open **Students → Import Excel → Download template**.
+2. Fill columns A and B in the first sheet, with **Name** and **Roll number** as headers. Use plain values. Format roll numbers as text before entering them to preserve leading zeros. Use an unencrypted `.xlsx` workbook up to 2 MB with 1–500 students. Legacy `.xls` files and formulas are unsupported.
+3. Review the names, roll numbers and class before choosing **Import students**. The browser reads the workbook locally. Only the two roster fields and class ID go to the local server. Roll numbers must be unique across the entire installation. A duplicate or invalid row stops the whole import.
+4. Register faces with consent and provision student accounts separately. Importing a roster creates neither passwords nor face descriptors.
+
+## Leave and exam attendance
+
+- Students use **Leave → Request leave** to choose one subject and inclusive dates. Keep reasons brief. The subject teacher and administrators can read them. Overlapping pending or approved requests for the same subject are blocked.
+- In **Leave**, the assigned teacher or an administrator reviews each request and confirms **Approve** or **Reject**. The decision, reviewer and time are recorded. Students can check the result in the app. Decisions are final in this version. A rejected request can be resubmitted.
+- **Eligibility** estimates attendance for a date range. The default covers all closed classes through today at a 75% target. Set a semester start date, end date and target from 1 to 100, then choose **Calculate**. The app compares the actual counts before rounding and shows how many consecutive classes would reach the target.
+- Approval never changes the register or monthly reports. Select **Exclude absences covered by approved leave** only if the institution allows it. This removes covered absences from the estimate's denominator. A class attended during leave still counts. For example, three attendances in five classes give 60%. Excluding one approved absence gives 3/4 or 75%. A period with no counted classes has no result. The institution makes the final eligibility decision.
 
 ## Timetable and faculty
 
 1. Create the teacher account from the local terminal. In **Timetable → Faculty assignments**, choose **Assign** or **Change**. A subject has at most one teacher. One teacher can cover several subjects. Choose **Unassigned** to return a subject to admin-only control.
-2. Teachers can access current and past records for their assigned subjects. Changing faculty also changes access to those records. Reload after reassignment to refresh the subject list. A teacher without an assignment cannot read the shared roster.
-3. Choose **Add class time**, then set the weekday, start, end and optional room. All subjects share a roster, so times cannot overlap. Back-to-back classes are allowed. The register supports one class per subject per school day.
+2. Teachers can access current and past records for their assigned subjects. Changing faculty also changes access to those records. Reload after reassignment to refresh the subject list. A teacher without an assignment cannot read a roster.
+3. Choose **Add class time**, then set the weekday, start, end and optional room. Overlapping slots are blocked for the same class, teacher or named room. Separate classes with different teachers and rooms can meet at the same time. Back-to-back classes are allowed. The register supports one class per subject per school day.
 4. **Daily register** links to the timetable when a class is scheduled today. Times follow the school clock. The timetable is a weekly plan. It does not create attendance records, enforce check-in hours or automatically close classes. Removing a time keeps attendance history intact.
 
 ## Taking attendance
 
-1. Sign in and select a subject. An admin can choose **New subject**. All subjects use the same student list.
+1. Sign in and select a subject. An admin can choose **New subject**. Subjects within the selected class share its student list.
 2. An admin chooses **Add student** and enters a name and roll number. With consent, capture one face, or finish later under **Students → Register face**.
 3. Click **QR pass** on the student's row and display the downloaded code on a second screen. It works for five minutes in the issuing staff session and selected subject. Reissuing it there replaces the previous pass.
 4. Choose **Scan QR → Start scanner**. Check the name, start the face camera and click **Begin camera check**. The operator captures a neutral pose, then two prompted expressions in the order shown. Finish within 45 seconds and before the pass expires. For a failed attempt, start a new check.
-5. Review **Daily register** or **History** for the selected subject. Search by name or roll number. **Export CSV** includes all filtered rows across pages. The **Students** export is the shared roster.
+5. Review **Daily register** or **History** for the selected subject. Search by name or roll number. **Export CSV** includes all filtered rows across pages. The **Students** export contains the selected class roster.
 6. Review pending students. Choose **Close class** and confirm the counts before the school day ends. A closed class stops new check-ins. Before any correction, choose **Reopen class** on the same day to resume check-ins, then review and close it again.
 
 ## Correcting a closed class
@@ -99,10 +117,11 @@ Create a local application account with SELECT, INSERT and UPDATE permissions on
 
 Skip this section for a new database. Stop the old services, back up the database and keep the original Node environment settings. Inspect the existing tables before changing them.
 
-- If `timetable`, `corrections` and `subjects.teacher_id` already exist, skip these migrations.
+- If `cohorts`, `leave_requests` and both `cohort_id` columns exist, skip these migrations.
+- If `timetable`, `corrections` and `subjects.teacher_id` already exist, go directly to **Enable separate classes and leave**.
 - If you have `accounts`, `class_members` and `class_days`, go directly to **Enable timetables and corrections**.
 - If you already have `staff` and `subjects`, go directly to **Enable student access and reports**.
-- For the original daily register, check the keys below and run all three migrations in order.
+- For the original daily register, check the keys below and run all four migrations in order.
 
 ```sql
 SHOW CREATE TABLE students;
@@ -149,10 +168,28 @@ For an existing Phase 3 Docker volume, keep the original `.classroom.env` and a 
 ```sh
 docker compose --env-file .classroom.env up -d --wait db
 docker compose --env-file .classroom.env exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"' < backend-node/phase4.sql
-sh classroom.sh start
+# Continue with the Phase 5 Docker instructions below before starting the register.
 ```
 
 Subjects start unassigned. Sign in as an admin and assign teachers from **Timetable** before they take attendance. For manual installs, grant the application user DELETE on the timetable table so it can replace and remove slots.
+
+#### Enable separate classes and leave
+
+Run [phase5.sql](backend-node/phase5.sql) once against a backed-up Phase 4 database. Confirm that the old unique index on `subjects.name` is called `name` using `SHOW INDEX FROM subjects`. If it differs, adjust the DROP INDEX clause before running. This replaces the global subject-name constraint with one per class.
+
+```sh
+mysql -u root -p smart_attendance < backend-node/phase5.sql
+```
+
+For a Phase 4 Docker volume, keep the existing `.classroom.env` and verified backup. Stop the register before applying the migration. Use these commands instead of the manual MySQL command.
+
+```sh
+docker compose --env-file .classroom.env up -d --wait db
+docker compose --env-file .classroom.env exec -T db sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"' < backend-node/phase5.sql
+sh classroom.sh start
+```
+
+Existing students, subjects, assignments and history stay together in **General · Sem 1 · A**. Change this placeholder with **Edit**. No new student records are inferred from earlier attendance.
 
 ### Face service
 
@@ -206,4 +243,4 @@ Use synthetic data for demos. Protect the workstation, staff provisioning termin
 (cd face-service-python && venv/bin/python -m unittest -v)
 ```
 
-The Node tests use in-memory requests and database doubles. Python tests cover invalid frames, face counts, expression order and descriptor comparisons. GitHub Actions also runs a Chrome and MySQL smoke test with fictional records, two staff roles, a database upgrade, two subjects, a real QR round trip, simulated camera frames and a fake face service. Chrome also checks the offline preview, student access, closed register membership, subject permissions, timetable edits, correction history, PDF generation and responsive layouts. A separate Docker workflow starts the stack and checks its services. Camera permissions and face recognition with a consenting person still require a supervised device check.
+The Node tests use in-memory requests and database doubles. Python tests cover invalid frames, face counts, expression order and descriptor comparisons. GitHub Actions also runs a Chrome and MySQL smoke test with fictional records, two staff roles, a database upgrade, two subjects, a real QR round trip, simulated camera frames and a fake face service. Chrome also checks the offline preview, student access, closed register membership, subject permissions, timetable edits, correction history, Excel import, class isolation, leave decisions, eligibility estimates, PDF generation and responsive layouts. A separate Docker workflow starts the stack and checks its services. Camera permissions and face recognition with a consenting person still require a supervised device check.

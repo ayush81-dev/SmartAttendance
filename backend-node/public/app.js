@@ -4,7 +4,6 @@ import { setupCheckIn } from './check-in.js';
 import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { showReport } from './reports.js';
 import { showPlan, reviewMark, edit, field, input, pick } from './planning.js';
-
 import { importRoster } from './roster-import.js';
 import { showLeaves, showEligibility } from './academics.js';
 
@@ -47,7 +46,9 @@ function navigate() {
   const reporting = view === 'reports';
   document.title = title + ' · SmartAttendance';
   el('section-name').textContent = title;
-  el('title').textContent = planning ? 'Weekly timetable' : academic && personal ? (view === 'leave' ? 'My requests' : 'Attendance calculator') : personal ? profile.name : view === 'students' ? 'Class roster' : courseName();
+  const personalTitles = { leave: 'My requests', eligibility: 'Attendance calculator', reports: profile.name };
+  const fixedTitles = { timetable: 'Weekly timetable', students: 'Class roster' };
+  el('title').textContent = fixedTitles[view] || (personal ? personalTitles[view] : courseName());
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -120,16 +121,18 @@ async function load() {
   el('schedule').replaceChildren();
   el('academic').replaceChildren();
   try {
+    if (!personal && !subject.value) {
+      el('title').textContent = 'No subjects assigned';
+      for (const id of ['empty', 'report', 'academic', 'schedule']) {
+        el(id).textContent = 'Ask an administrator to assign a subject in Timetable, then reload this page.';
+      }
+      el('count').textContent = '';
+      el('prev').disabled = el('next').disabled = true;
+      return;
+    }
     if (view === 'timetable') {
       const plan = await request('/timetable?cohortId=' + cohort.value);
       if (current === sequence) showPlan(plan, profile, load);
-      return;
-    }
-    if (!personal && !subject.value) {
-      el('title').textContent = 'No subjects assigned';
-      el('empty').textContent = el('report').textContent = el('academic').textContent = 'Ask an administrator to assign a subject in Timetable, then reload this page.';
-      el('count').textContent = '';
-      el('prev').disabled = el('next').disabled = true;
       return;
     }
     const params = new URLSearchParams();

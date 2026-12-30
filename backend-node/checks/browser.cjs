@@ -289,14 +289,15 @@ async function checkPreview(browser, errors) {
   await page.getByRole('link', { name: 'My attendance' }).waitFor();
   await page.getByText('s.iyer · Test hall').waitFor();
   assert.equal(await page.locator('#schedule button').count(), 0);
-  await requestLeave(page, '2026-12-29');
+  await requestLeave(page, '2026-12-01');
   await page.getByText('View as staff').click();
   await approveLeave(page);
   await page.getByText('View as student').click();
   await page.getByRole('link', {name:'Eligibility'}).click();
   await page.locator('.exam-table').waitFor();
+  await page.getByText('1 on approved leave').waitFor();
   await page.locator('#exclude').check();
-  await page.locator('.exam-table').waitFor();
+  await page.getByText('1 excluded', {exact:true}).waitFor();
   await page.setViewportSize({width:375,height:840});
   await snapshot(page, 'eligibility');
   await page.getByText('View as staff').click();
