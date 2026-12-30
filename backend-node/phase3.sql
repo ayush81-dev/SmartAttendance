@@ -3,7 +3,7 @@ RENAME TABLE staff TO accounts;
 ALTER TABLE accounts
   MODIFY role ENUM('admin', 'teacher', 'student') NOT NULL,
   ADD student_id INT UNSIGNED NULL UNIQUE,
-  ADD CONSTRAINT role_link CHECK ((role = 'student') = (student_id IS NOT NULL));
+  ADD CHECK ((role = 'student') = (student_id IS NOT NULL));
 
 CREATE TABLE class_days (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

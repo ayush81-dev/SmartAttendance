@@ -11,50 +11,58 @@
 </head>
 <body>
   <header hidden>
-    <div class="wrap top">
-      <a class="brand" href="#today"><img src="mark.svg" alt="" width="35" height="35">SmartAttendance</a>
-      <nav aria-label="Main">
-        <a href="#today" aria-current="page"><svg><use href="icons.svg#book"/></svg>Today</a>
-        <a href="#students"><svg><use href="icons.svg#people"/></svg>Students</a>
-        <a href="#history"><svg><use href="icons.svg#history"/></svg>History</a>
-      </nav>
-      <div class="account"><span id="staff"></span><button id="logout">Sign out</button></div>
+    <a class="brand" href="#today"><img src="mark.svg" alt="" width="30" height="30">SmartAttendance</a>
+    <nav id="navigation" aria-label="Workspace">
+      <a href="#today"><svg><use href="icons.svg#book"/></svg>Daily register</a>
+      <a href="#students"><svg><use href="icons.svg#people"/></svg>Students</a>
+      <a href="#history"><svg><use href="icons.svg#history"/></svg>History</a>
+      <a href="#reports"><svg><use href="icons.svg#chart"/></svg>Reports</a>
+    </nav>
+    <div id="courses">
+      <div class="course-heading">Subjects<button id="new-subject" aria-label="New subject" title="New subject" hidden><svg><use href="icons.svg#plus"/></svg></button></div>
+      <div id="course-list"></div>
+      <label class="mobile-subject">Subject<select id="subject"></select></label>
+    </div>
+    <div class="account">
+      <span id="initial"></span><div><strong id="staff"></strong><span id="role"></span></div>
+      <button id="logout" aria-label="Sign out" title="Sign out"><svg><use href="icons.svg#exit"/></svg></button>
     </div>
   </header>
-  <p class="wrap" id="startup" role="status">Opening register…</p>
-  <main class="wrap" hidden>
-    <div class="course">
-      <label for="subject">Subject</label>
-      <select id="subject"></select>
-      <button id="new-subject" hidden>New subject</button>
-      <span class="date"><svg><use href="icons.svg#date"/></svg><time id="today"></time></span>
+  <p id="startup" role="status">Opening register…</p>
+  <main hidden>
+    <div class="topline">
+      <span id="section-name"></span>
+      <time id="today"></time>
     </div>
     <div class="heading">
       <h1 id="title">Daily register</h1>
       <div class="actions">
         <button id="add" hidden><svg><use href="icons.svg#plus"/></svg>Add student</button>
+        <button id="finish" hidden>Close class</button>
         <button id="scan" class="primary"><svg><use href="icons.svg#scan"/></svg>Scan QR</button>
       </div>
     </div>
     <div id="error" class="error" role="alert" hidden></div>
     <section id="summary" aria-label="Today's attendance">
-      <div class="rate">
-        <span>Attendance today</span>
-        <strong id="percent">—</strong>
-        <progress id="progress" max="100" value="0" aria-label="Attendance percentage"></progress>
+      <div class="summary-info">
+        <p><strong id="percent">—</strong> <span id="rate-label">attendance</span></p>
+        <p id="totals"></p>
       </div>
-      <dl>
-        <div><dt>Present</dt><dd id="present">—</dd></div>
-        <div><dt>Pending</dt><dd id="pending">—</dd></div>
-        <div><dt>Enrolled</dt><dd id="total">—</dd></div>
-      </dl>
+      <div id="strip" aria-hidden="true"></div>
     </section>
-    <section class="panel" aria-label="Records">
+    <section id="analytics" aria-label="Monthly report" hidden>
+      <div class="report-tools">
+        <input id="month" type="month" min="2000-01" aria-label="Report month">
+        <button id="pdf" class="primary"><svg><use href="icons.svg#download"/></svg>Download PDF</button>
+      </div>
+      <div id="report" aria-live="polite"></div>
+    </section>
+    <section class="panel" id="register" aria-label="Records">
       <div class="toolbar">
+        <div id="filters" role="group" aria-label="Status"></div>
         <label class="search"><svg><use href="icons.svg#search"/></svg>
-          <input type="search" id="search" aria-label="Search by name or roll number" placeholder="Search name or roll number">
+          <input type="search" id="search" aria-label="Search by name or roll number" placeholder="Name or roll number">
         </label>
-        <select id="filter" aria-label="Filter by status"><option value="">All statuses</option></select>
         <input type="date" aria-label="Filter by date" id="day" hidden>
         <button id="refresh" title="Refresh records" aria-label="Refresh records"><svg><use href="icons.svg#refresh"/></svg></button>
         <button id="export" disabled><svg><use href="icons.svg#download"/></svg>Export CSV</button>
@@ -98,6 +106,11 @@
       <p id="course-error" class="error" role="alert" hidden></p>
       <button class="primary">Create subject</button>
     </form>
+  </dialog>
+  <dialog id="class-dialog" aria-labelledby="class-title">
+    <h2 id="class-title"></h2>
+    <p id="class-note"></p>
+    <div class="actions"><button id="cancel-class">Cancel</button><button class="primary" id="confirm-class">Confirm</button></div>
   </dialog>
   <div role="status" id="toast" hidden></div>
 </body>

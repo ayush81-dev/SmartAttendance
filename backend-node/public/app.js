@@ -1,164 +1,203 @@
 import { request } from './api.js';
 import { filterRecords, csv } from './records.mjs';
 import { setupCheckIn } from './check-in.js';
+import { el, node, icon, formatDate, saveFile } from './ui.js';
+import { showReport } from './reports.js';
 
-const el = id => document.getElementById(id);
 const views = {
-  today: { title: 'Daily register', path: '/register', states: ['Present', 'Pending'],
-    columns: ['Student', 'Roll number', 'Status', 'Check-in', 'Action'] },
-  students: { title: 'Students', path: '/students', states: ['Registered', 'Not registered'],
-    columns: ['Student', 'Roll number', 'Face registration', 'Action'] },
-  history: { title: 'Attendance history', path: '/attendance', states: ['Present', 'Incomplete'],
-    columns: ['Student', 'Roll number', 'Status', 'Check-in', 'Date'] }
+  today: { title: 'Daily register', path: '/register' },
+  students: { title: 'Students', path: '/students' },
+  history: { title: 'Attendance history', path: '/attendance' },
+  reports: { title: 'Monthly reports', path: '/report' }
 };
 const pageSize = 10;
-let view, records = [], filtered = [], page = 0, sequence = 0;
-const checkIn = setupCheckIn(load);
 const subject = el('subject');
-let admin = false;
+const checkIn = setupCheckIn(load);
+let view, profile, personal, admin, register, records = [], filtered = [], page = 0, sequence = 0, status = '';
+const courseName = () => subject.selectedOptions[0]?.text || '';
 
-function node(tag, text, className) {
-  const element = document.createElement(tag);
-  element.textContent = text;
-  if (className) element.className = className;
-  return element;
-}
-
-function formatDate(date, weekday = false) {
-  return new Date(date + 'T12:00:00').toLocaleDateString('en-GB', {
-    weekday: weekday ? 'short' : undefined, day: 'numeric', month: 'short', year: 'numeric'
+function showSubjects() {
+  const buttons = Array.from(subject.options, option => {
+    const button = node('button', option.text);
+    button.prepend(icon('course'));
+    button.setAttribute('aria-pressed', String(option.selected));
+    button.onclick = () => {
+      subject.value = option.value;
+      selectSubject();
+    };
+    return button;
   });
+  el('course-list').replaceChildren(...buttons);
 }
 
 function navigate() {
   const route = location.hash.slice(1);
-  view = Object.hasOwn(views, route) ? route : 'today';
-  const { title, columns, states } = views[view];
+  view = personal ? 'reports' : Object.hasOwn(views, route) ? route : 'today';
+  const title = personal ? 'My attendance' : views[view].title;
+  const reporting = view === 'reports';
   document.title = title + ' · SmartAttendance';
-  el('title').textContent = title;
+  el('section-name').textContent = title;
+  el('title').textContent = personal ? profile.name : view === 'students' ? 'Class roster' : courseName();
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  el('summary').hidden = view !== 'today';
+  el('analytics').hidden = !reporting;
+  el('register').hidden = reporting;
   el('day').hidden = view !== 'history';
-  el('day').value = el('search').value = '';
-  el('filter').replaceChildren(new Option('All statuses', ''), ...states.map(s => new Option(s, s)));
-  el('columns').replaceChildren(...columns.map(label => node('th', label, label === 'Action' ? 'action' : '')));
+  el('add').hidden = !admin || !['students', 'today'].includes(view);
+  el('day').value = el('search').value = status = '';
   page = 0;
   load();
 }
 
 function updateSummary() {
   const total = records.length;
-  const present = records.filter(r => r.state === 'Present').length;
+  const present = records.filter(r => r.positive).length;
   const percent = total ? Math.round(100 * present / total) : 0;
   el('percent').textContent = total ? percent + '%' : '—';
-  el('progress').value = percent;
-  el('present').textContent = present;
-  el('pending').textContent = total - present;
-  el('total').textContent = total;
+  el('rate-label').textContent = register.closed ? 'final attendance' : 'checked in';
+  el('totals').textContent = `${present} of ${total} students present`;
+  const segments = Math.min(total, 80);
+  el('strip').replaceChildren(...Array.from({ length: segments }, (_, i) =>
+    node('i', '', i < Math.round(present * segments / total) ? 'filled' : '')));
+  el('finish').hidden = !total;
+  el('finish').textContent = register.closed ? 'Reopen class' : 'Close class';
+  el('scan').hidden = register.closed;
+  el('summary').hidden = false;
+}
+
+function tableHead() {
+  const columns = ['Student', 'Roll number'];
+  if (view === 'today') {
+    for (const lesson of register.recent) columns.push(lesson.date);
+  }
+  columns.push(view === 'students' ? 'Face registration' : view === 'today' ? 'Today' : 'Status');
+  if (view !== 'students') columns.push('Check-in');
+  columns.push(view === 'history' ? 'Date' : 'Action');
+  el('columns').replaceChildren(...columns.map((label, index) => {
+    if (label.match(/^\d{4}-/)) {
+      const cell = node('th', formatDate(label).slice(0, -5), 'past');
+      cell.title = formatDate(label);
+      return cell;
+    }
+    return node('th', label, index === 1 ? 'roll' : label === 'Action' ? 'action' : '');
+  }));
 }
 
 async function load() {
   const current = ++sequence;
   el('error').hidden = true;
-  el('refresh').disabled = true;
-  el('export').disabled = true;
+  for (const id of ['finish', 'scan', 'summary']) el(id).hidden = true;
+  el('refresh').disabled = el('export').disabled = el('pdf').disabled = true;
   el('rows').replaceChildren();
+  el('filters').replaceChildren();
+  el('columns').replaceChildren();
   el('empty').hidden = false;
-  el('empty').textContent = 'Loading records…';
+  el('empty').textContent = el('report').textContent = 'Loading records…';
   records = [];
   try {
-    const suffix = view === 'students' ? '' : '?subjectId=' + subject.value;
-    const data = await request(views[view].path + suffix);
+    const params = new URLSearchParams();
+    if (!personal && view !== 'students') params.set('subjectId', subject.value);
+    if (view === 'reports') params.set('month', el('month').value);
+    const data = await request(views[view].path + (params.size ? '?' + params : ''));
     if (current !== sequence) return;
-    const list = view === 'today' ? data.rows : data;
-    records = list.map(row => {
-      const [yes, no] = views[view].states;
+    if (view === 'reports') {
+      showReport(data, personal, personal ? profile.name + ' / ' + profile.roll_no : courseName());
+      return;
+    }
+    register = view === 'today' ? data : null;
+    const states = view === 'students' ? ['Registered', 'Not registered']
+      : ['Present', view === 'history' ? 'Incomplete' : register.closed ? 'Absent' : 'Pending'];
+    if (!states.includes(status)) status = '';
+    records = (register ? data.rows : data).map(row => {
       const positive = view === 'students' ? !!row.registered : row.status === 'present';
-      return { ...row, state: positive ? yes : no, positive };
+      return { ...row, state: states[positive ? 0 : 1], positive };
     });
-    if (view === 'today') {
-      el('today').dateTime = data.date;
-      el('today').textContent = formatDate(data.date, true);
+    if (register) {
+      setDate(data.date);
       updateSummary();
+    }
+    tableHead();
+    for (const label of ['', ...states]) {
+      const button = node('button', label || 'All');
+      button.value = label;
+      button.append(node('span', records.filter(row => !label || row.state === label).length));
+      button.onclick = () => { status = label; page = 0; render(); };
+      el('filters').append(button);
     }
     render();
   } catch (error) {
     if (current !== sequence) return;
-    el('error').hidden = false;
-    el('error').textContent = error.message;
-    el('empty').textContent = 'Use the refresh button to try again.';
+    showError(error);
+    el('report').textContent = '';
+    el('empty').textContent = 'Refresh to try again.';
     el('count').textContent = '';
     el('prev').disabled = el('next').disabled = true;
-    el('summary').hidden = true;
   } finally {
-    if (current === sequence) {
-      el('refresh').disabled = false;
-      el('summary').hidden = view !== 'today' || !el('error').hidden;
-    }
+    if (current === sequence) el('refresh').disabled = false;
   }
 }
 
-function person(row) {
-  const cell = node('td', '');
-  const person = node('div', '', 'person');
-  const name = node('span', row.name);
-  name.append(node('small', row.roll_no));
-  const words = row.name.trim().split(/\s+/);
-  const letters = words.length > 1 ? words[0][0] + words.at(-1)[0] : words[0].slice(0, 1);
-  const avatar = node('span', letters.toUpperCase(), 'avatar tone' + (row.name.charCodeAt(0) % 4));
-  avatar.setAttribute('aria-hidden', 'true');
-  person.append(avatar, name);
-  cell.append(person);
-  return cell;
+function showError(error) {
+  el('error').hidden = false;
+  el('error').textContent = error.message;
 }
 
 function action(row) {
   const cell = node('td', '', 'action');
-  if ((!admin && !row.registered) || (view === 'today' && row.positive)) {
-    cell.textContent = !row.registered ? 'Ask admin' : '—';
-    return cell;
+  if (register && (row.positive || register.closed)) {
+    cell.textContent = '—';
+  } else if (!admin && !row.registered) {
+    cell.textContent = 'Ask admin';
+  } else {
+    const button = node('button', row.registered ? 'QR pass' : 'Register face');
+    button.setAttribute('aria-label', button.textContent + ' for ' + row.name);
+    button.prepend(icon(row.registered ? 'qr' : 'face'));
+    button.onclick = () => row.registered ? checkIn.pass(row) : checkIn.enroll(row);
+    cell.append(button);
   }
-  const button = node('button', row.registered ? 'QR pass' : 'Register face');
-  button.setAttribute('aria-label', button.textContent + ' for ' + row.name);
-  if (row.registered) {
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    const use = document.createElementNS(icon.namespaceURI, 'use');
-    use.setAttribute('href', 'icons.svg#qr');
-    icon.append(use);
-    button.prepend(icon);
-  }
-  button.onclick = () => row.registered ? checkIn.pass(row) : checkIn.enroll(row);
-  cell.append(button);
   return cell;
 }
 
 function renderRow(row) {
-  const tr = document.createElement('tr');
-  const status = node('td', '');
-  const tone = row.positive ? 'good' : view === 'today' ? '' : 'warn';
-  status.append(node('span', row.state, 'badge ' + tone));
-  tr.append(person(row), node('td', row.roll_no), status);
-  if (view !== 'students') tr.append(node('td', row.time?.slice(0, 5) || '—'));
-  tr.append(view === 'history' ? node('td', formatDate(row.date)) : action(row));
+  const tr = node('tr');
+  const person = node('td', row.name, 'person');
+  person.append(node('small', row.roll_no));
+  tr.append(person, node('td', row.roll_no, 'roll'));
+  for (const past of register?.recent || []) {
+    const mark = past.marks[row.id];
+    const cell = node('td', '', 'past');
+    const label = mark === undefined ? 'Not enrolled' : mark ? 'Present' : 'Absent';
+    cell.title = formatDate(past.date) + ' · ' + label;
+    cell.setAttribute('aria-label', label);
+    if (mark === undefined) cell.textContent = '—';
+    else cell.append(icon(mark ? 'check' : 'close'));
+    if (mark === false) cell.classList.add('missed');
+    tr.append(cell);
+  }
+  const state = node('td');
+  const label = node('span', row.state, row.positive ? 'good' : row.state === 'Absent' ? 'low' : 'waiting');
+  label.prepend(icon(row.positive ? 'check' : row.state === 'Absent' ? 'close' : 'clock'));
+  state.append(label);
+  tr.append(state);
+  if (view !== 'students') tr.append(node('td', row.time?.slice(0, 5) || '—', 'time'));
+  tr.append(view === 'history' ? node('td', formatDate(row.date), 'history-date') : action(row));
   return tr;
 }
 
 function render() {
   if (!el('error').hidden) return;
-  filtered = filterRecords(records, {
-    search: el('search').value, status: el('filter').value, date: el('day').value
-  });
+  for (const button of el('filters').children) button.setAttribute('aria-pressed', String(status === button.value));
+  filtered = filterRecords(records, { search: el('search').value, status, date: el('day').value });
   const size = filtered.length;
   page = Math.max(0, Math.min(page, Math.ceil(size / pageSize) - 1));
   const start = page * pageSize;
   const range = filtered.slice(start, start + pageSize);
   el('rows').replaceChildren(...range.map(renderRow));
   el('empty').hidden = !!size;
-  el('empty').textContent = records.length ? 'No matches. Try another name or clear the filters.'
-    : view === 'history' ? 'Check-ins will appear here once attendance is marked.'
+  el('empty').textContent = records.length ? 'No matches. Clear the filters or try another name.'
+    : view === 'history' ? 'Your first check-in will appear here.'
     : admin ? 'Add your first student to start taking attendance.' : 'Ask an administrator to add students.';
   el('count').textContent = size ? `${start + 1}–${start + range.length} of ${size}` : '0 records';
   el('export').disabled = !size;
@@ -167,30 +206,47 @@ function render() {
 }
 
 function download() {
-  const course = subject.selectedOptions[0].text;
   const rows = filtered.map(row => view === 'students'
     ? [row.name, row.roll_no, row.state]
-    : [course, row.name, row.roll_no, row.state, row.time, row.date || el('today').dateTime]);
-  const headings = ['Student', 'Roll number', view === 'students' ? 'Face registration' : 'Status'];
-  if (view !== 'students') {
-    headings.unshift('Subject');
-    headings.push('Check-in', 'Date');
-  }
+    : [courseName(), row.name, row.roll_no, row.state, row.time, row.date || el('today').dateTime]);
+  const headings = view === 'students' ? ['Student', 'Roll number', 'Face registration']
+    : ['Subject', 'Student', 'Roll number', 'Status', 'Check-in', 'Date'];
   const file = new Blob(['\ufeff', csv([headings, ...rows])], { type: 'text/csv;charset=utf-8' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = `${view}-${view === 'students' ? '' : 'subject-' + subject.value + '-'}${el('day').value || el('today').dateTime || 'register'}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  saveFile(file, `${view}-${subject.value}-${el('day').value || el('today').dateTime}.csv`);
 }
 
 el('refresh').onclick = load;
 el('export').onclick = download;
+el('month').onchange = load;
 el('prev').onclick = () => { page--; render(); };
 el('next').onclick = () => { page++; render(); };
-for (const field of ['search', 'filter', 'day']) {
-  el(field).oninput = () => { page = 0; render(); };
-}
+for (const field of ['search', 'day']) el(field).oninput = () => { page = 0; render(); };
+
+const classDialog = el('class-dialog');
+el('cancel-class').onclick = () => classDialog.close();
+el('finish').onclick = () => {
+  const present = records.filter(row => row.positive).length;
+  const total = records.length;
+  const body = { subjectId: subject.value, date: register.date, total, present, closed: !register.closed };
+  el('class-title').textContent = (body.closed ? 'Close ' : 'Reopen ') + courseName() + '?';
+  el('class-note').textContent = body.closed
+    ? `${present} present, ${total - present} absent. This class will count towards monthly attendance. You can reopen it today.`
+    : 'Check-ins will resume. Close this class again to include it in reports.';
+  el('confirm-class').onclick = async () => {
+    el('confirm-class').disabled = true;
+    try {
+      await request('/class-status', body);
+      await load();
+    } catch (error) {
+      showError(error);
+    } finally {
+      classDialog.close();
+      el('confirm-class').disabled = false;
+    }
+  };
+  classDialog.showModal();
+};
+
 const accountEvents = new BroadcastChannel('register-account');
 accountEvents.onmessage = () => location.reload();
 el('logout').onclick = async () => {
@@ -199,14 +255,15 @@ el('logout').onclick = async () => {
     accountEvents.postMessage('logout');
     location.replace('/login.html');
   } catch (error) {
-    el('error').hidden = false;
-    el('error').textContent = error.message;
+    showError(error);
   }
 };
 
 function selectSubject() {
   sessionStorage.setItem('subject', subject.value);
-  navigate();
+  showSubjects();
+  if (view === 'students') location.hash = 'today';
+  else navigate();
 }
 subject.onchange = selectSubject;
 const courseDialog = el('subject-dialog');
@@ -236,17 +293,34 @@ el('course-form').onsubmit = async event => {
   }
 };
 
+function setDate(date) {
+  el('today').dateTime = date;
+  el('today').textContent = formatDate(date, true);
+}
+
 async function start() {
   try {
-    const session = await request('/session');
-    admin = session.role === 'admin';
-    el('staff').textContent = session.username + ' · ' + (admin ? 'Admin' : 'Teacher');
-    el('add').hidden = el('new-subject').hidden = !admin;
-    subject.replaceChildren(...session.subjects.map(row => new Option(row.name, row.id)));
-    const last = sessionStorage.getItem('subject');
-    if (session.subjects.some(row => String(row.id) === last)) subject.value = last;
-    el('today').dateTime = session.date;
-    el('today').textContent = formatDate(session.date, true);
+    profile = await request('/session');
+    admin = profile.role === 'admin';
+    personal = profile.role === 'student';
+    const name = personal ? profile.name : profile.username;
+    el('staff').textContent = name;
+    el('initial').textContent = name.slice(0, 1).toUpperCase();
+    el('role').textContent = personal ? profile.roll_no : admin ? 'Administrator' : 'Teacher';
+    el('new-subject').hidden = !admin;
+    el('courses').hidden = personal;
+    if (personal) {
+      el('navigation').replaceChildren(node('a', 'My attendance'));
+      el('navigation').firstChild.href = '#reports';
+      el('navigation').firstChild.prepend(icon('chart'));
+    } else {
+      subject.replaceChildren(...profile.subjects.map(row => new Option(row.name, row.id)));
+      const last = sessionStorage.getItem('subject');
+      if (profile.subjects.some(row => String(row.id) === last)) subject.value = last;
+      showSubjects();
+    }
+    setDate(profile.date);
+    el('month').max = el('month').value = profile.date.slice(0, 7);
     el('startup').hidden = true;
     document.querySelector('header').hidden = document.querySelector('main').hidden = false;
     window.addEventListener('hashchange', navigate);

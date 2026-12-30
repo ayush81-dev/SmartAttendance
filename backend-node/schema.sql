@@ -12,7 +12,7 @@ CREATE TABLE accounts (
   username VARCHAR(50) NOT NULL UNIQUE,
   role ENUM('admin', 'teacher', 'student') NOT NULL,
   student_id INT UNSIGNED NULL UNIQUE,
-  CONSTRAINT role_link CHECK ((role = 'student') = (student_id IS NOT NULL)),
+  CHECK ((role = 'student') = (student_id IS NOT NULL)),
   password_hash CHAR(161) CHARACTER SET ascii NOT NULL,
   revision INT UNSIGNED NOT NULL DEFAULT 1
 );

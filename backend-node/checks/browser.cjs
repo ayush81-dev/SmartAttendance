@@ -96,7 +96,7 @@ async function run() {
     await signIn('teacher');
     assert.equal(await button('Add student').count(), 0);
     assert.equal((await page.request.post(url + '/subjects', { data: { name: 'Other' } })).status(), 403);
-    await page.getByLabel('Subject', { exact: true }).selectOption({ label: 'General' });
+    await button('General').click();
     await page.getByText('0%', { exact: true }).waitFor();
     await checkIn();
     const [rows] = await db.query('SELECT subject_id, recorded_by FROM attendance ORDER BY subject_id');
@@ -108,11 +108,55 @@ async function run() {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
     await page.getByRole('link', { name: 'History' }).click();
-    await page.getByRole('heading', { name: 'Attendance history' }).waitFor();
+    await page.getByText('Attendance history', { exact: true }).waitFor();
     await page.getByText('Test Student').first().waitFor();
     assert.equal(await page.locator('tbody tr').count(), 1);
     await page.getByRole('searchbox').fill('unknown');
     await page.getByText(/No matches/).waitFor();
+    await page.setViewportSize({ width: 1366, height: 850 });
+    await page.getByRole('link', { name: 'Daily register' }).click();
+    await page.getByText('100%', { exact: true }).waitFor();
+    await button('Close class').click();
+    await button('Confirm').click();
+    await button('Reopen class').waitFor();
+    await button('Reopen class').click();
+    await button('Confirm').click();
+    await button('Close class').waitFor();
+    await button('Close class').click();
+    await button('Confirm').click();
+    await button('Reopen class').waitFor();
+    await page.getByRole('link', { name: 'Reports' }).click();
+    await page.getByText('At or above 75%').waitFor();
+    const downloading = page.waitForEvent('download', { timeout: 10000 });
+    await button('Download PDF').click();
+    const file = await downloading;
+    const pdf = require('node:fs').readFileSync(await file.path());
+    assert.equal((await require('pdf-lib').PDFDocument.load(pdf)).getPageCount(), 1);
+    await button('Sign out').click();
+    await db.execute(`INSERT INTO accounts (username, role, password_hash, student_id)
+      SELECT 'student', 'student', ?, id FROM students WHERE roll_no = 'T-01'`, [await hashPassword(password)]);
+    await signIn('student');
+    await page.getByText('At or above 75%').waitFor();
+    for (const path of ['/students', '/register?subjectId=1', '/attendance?subjectId=1']) {
+      assert.equal((await page.request.get(url + path)).status(), 403);
+    }
+    assert.equal((await page.request.post(url + '/class-status', { data: {} })).status(), 403);
+    const result = await page.request.get(url + '/report?month=' + schoolClock()().date.slice(0, 7) + '&studentId=2');
+    assert.equal((await result.json()).rows.length, 1);
+    await button('Sign out').click();
+    await page.getByLabel('Username').waitFor();
+    await seedLayout(db);
+    await signIn('admin');
+    await button('Operating Systems').click();
+    await page.locator('#rows .past').first().waitFor();
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: 860 });
+      await snapshot(page, 'register' + width);
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.getByRole('link', { name: 'Reports' }).click();
+    await page.locator('.breakdown').waitFor();
+    await snapshot(page, 'reports');
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
@@ -125,3 +169,31 @@ run().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });
+
+
+async function snapshot(page, name) {
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const jpg = await page.screenshot({ type: 'jpeg', quality: 72 });
+  console.log('layout-' + name + '=' + jpg.toString('base64'));
+}
+
+async function seedLayout(db) {
+  const names = ['Aarav Singh','Aditi Rao','Ananya Patel','Dev Kapoor','Isha Roy','Kabir Shah',
+    'Neha Joshi','Pranav Iyer','Riya Sharma','Rohan Das','Sara Mehta','Vihaan Kumar'];
+  await db.query('INSERT INTO students (name, roll_no, face_encoding) VALUES ?', [
+    names.map((name, i) => [name, 'CS-' + (201 + i), '[0]'])
+  ]);
+  await db.query("INSERT INTO subjects (name) VALUES ('Computer Networks'), ('Database Systems')");
+  const date = schoolClock()().date;
+  for (let i = 0; i <= 12; i++) {
+    const day = new Date(date + 'T00:00:00Z');
+    day.setUTCDate(day.getUTCDate() - i);
+    const stamp = day.toISOString().slice(0,10);
+    if (i) {
+      const [result] = await db.execute('INSERT INTO class_days (subject_id, date, closed_by) VALUES (2, ?, 1)', [stamp]);
+      await db.execute('INSERT INTO class_members SELECT ?,id FROM students', [result.insertId]);
+    }
+    await db.execute(`INSERT INTO attendance (subject_id, student_id, date, time, status, qr_verified, face_verified)
+      SELECT 2, id, ?, MAKETIME(9, id, 0), 'present', 1, 1 FROM students WHERE id > 1 AND MOD(id * 3 + ?, 11) > MOD(?, 5)`, [stamp, i, i+2]);
+  }
+}
