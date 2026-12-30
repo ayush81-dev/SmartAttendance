@@ -38,6 +38,18 @@ Run `sh classroom.sh start` again to resume. Accounts only need to be created on
 
 Compose publishes only the register on loopback. MySQL and the face service stay on a private Docker network. A separate named volume holds the records, independent of any MySQL installation on the host. The schema loads when the volume is empty. Keep the generated `.classroom.env` private and backed up alongside the database. Losing the file breaks the connection to the existing volume. The stop command keeps both. To use another port, set `REGISTER_PORT` when starting the stack.
 
+## Install the local web app
+
+1. Start the local register with Docker or the manual setup below. On the same computer, open [SmartAttendance](http://127.0.0.1:3000) using the configured port.
+2. If **Install app** appears on the sign-in page or in the workspace, select it and confirm in the browser. Otherwise, check the browser's install menu or keep using the web page. The standalone window uses the same local server and account permissions.
+3. Start the server before launching the installed app. If the **Register unavailable** screen appears, restart the server on the same port and choose **Try again**. A restart requires signing in again.
+
+The service worker handles failed page navigations only. It stores no records in Cache Storage and never queues changes. If a request fails during attendance, refresh the register after reconnecting and check the student's status before retrying. Sign out when leaving a shared computer.
+
+On narrow screens, students have direct links to attendance, timetable, leave and eligibility at the bottom. Staff can use **More** for additional destinations. On a desktop, all destinations appear in the sidebar.
+
+The server accepts connections from this computer only. Installing the app does not enable access from another device. The standalone preview HTML runs offline with fictional records and has no installation prompt.
+
 ## Account access
 
 | Task | Teacher | Admin |
@@ -165,7 +177,7 @@ Create a local application account with SELECT, INSERT and UPDATE permissions on
 
 ### Upgrading an existing database
 
-Phase 6 uses the Phase 5 schema without a migration. Skip this section for a new database. Stop the old services, back up the database and keep the original Node environment settings. Inspect the existing tables before changing them.
+Phases 6 and 7 use the Phase 5 schema without a migration. Skip this section for a new database. Stop the old services, back up the database and keep the original Node environment settings. Inspect the existing tables before changing them.
 
 - If `cohorts`, `leave_requests` and both `cohort_id` columns exist, skip these migrations.
 - If `timetable`, `corrections` and `subjects.teacher_id` already exist, go directly to **Enable separate classes and leave**.
@@ -287,6 +299,8 @@ This is a loopback-only classroom project. The movement check is a heuristic aga
 Use synthetic data for demos. Protect the workstation, staff provisioning terminal, database, backups and CSV and PDF exports. Set retention and deletion procedures before using real records. The app uses local HTTP and an HttpOnly, SameSite=Strict session cookie. Do not expose these servers to a network.
 
 ## Tests
+
+Chrome checks the web app manifest and installability. A separate disposable server stops and restarts so the test can verify the recovery page and return to sign-in. No app is installed on the test computer.
 
 The browser checks cover the admin overview on desktop and mobile, one-time recovery, session invalidation and encrypted downloads. The MySQL check restores fictional records into a separate database and compares all ten tables with the original snapshot. The Docker check also verifies an encrypted archive inside the register container.
 

@@ -208,7 +208,7 @@ async function run() {
     await checkBackup(page, url, db, password);
     await checkRecovery(page, url, browser, password);
     await checkPreview(browser, errors);
-    await checkInstallation(browser, errors);
+    await checkInstallation(errors);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
@@ -286,6 +286,12 @@ async function checkPreview(browser, errors) {
   assert.equal((await download).suggestedFilename(), 'attendance-2026-12.pdf');
   await page.setViewportSize({ width: 375, height: 820 });
   await snapshot(page, 'student');
+  const noteWidth = await page.locator('.personal-marks td.low').first().evaluate(td =>
+    td.clientWidth / td.parentElement.clientWidth);
+  assert.ok(noteWidth > 0.95, 'The attendance advice should span the whole mobile row');
+  await page.setViewportSize({ width: 320, height: 760 });
+  await snapshot(page, 'student320');
+  await page.setViewportSize({ width: 375, height: 820 });
   assert.equal(await page.getByRole('navigation').getByRole('link').count(), 4);
   await page.getByRole('link', {name:'Timetable'}).click();
   await page.locator('#schedule').waitFor();
@@ -520,12 +526,17 @@ async function checkRecovery(page, url, browser, password) {
 }
 
 // Stop only this disposable server so the installed worker experiences a real outage.
-async function checkInstallation(browser, errors) {
+async function checkInstallation(errors) {
+  // Chrome disables installation in the incognito contexts used by the other tests.
+  // An empty directory argument creates an isolated temporary profile.
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chrome', viewport: { width: 375, height: 820 }
+  });
   const server = createApp({}).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const port = server.address().port;
   const url = 'http://127.0.0.1:' + port;
-  const page = await browser.newPage({ viewport: { width: 375, height: 820 } });
+  const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror', error => errors.push(error.message));
   try {
@@ -553,7 +564,7 @@ async function checkInstallation(browser, errors) {
     await page.getByLabel('Username').waitFor();
     assert.equal(await page.evaluate(async () => (await fetch('/session')).status), 401);
   } finally {
-    await page.close();
     server.close();
+    await context.close();
   }
 }

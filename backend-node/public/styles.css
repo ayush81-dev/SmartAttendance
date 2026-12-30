@@ -208,7 +208,7 @@ summary { cursor:pointer; color:var(--accent) }
 }
 @media (max-width:540px) {
   .account { gap:6px }
-#add svg,#export svg { display:none }
+  #add svg,#export svg { display:none }
   .actions { gap:5px }
   .actions button { padding-inline:6px; font-size:12px; gap:4px }
   .actions svg { width:15px }
@@ -386,7 +386,7 @@ nav a { padding-block:8px }
 }
 @media (max-width:950px) {
   header { gap:10px }
-  #open-register,#refresh-overview { min-height:39px }
+  #open-register,#refresh-overview { min-height:44px }
 }
 @media (max-width:800px) {
   .desk-layout { grid-template-columns:minmax(0,1fr) }
@@ -459,6 +459,7 @@ nav a { padding-block:8px }
     color:var(--secondary); font-weight:550; font-size:11px; line-height:1.15;
     text-align:center; background:white; border:0; border-radius:0;
   }
+  nav.personal { grid-template-columns:1.3fr 1fr .75fr 1fr }
   nav.personal a:first-child { font-size:11px; white-space:nowrap }
   nav a svg,nav #more svg { width:21px; height:21px }
   nav a[aria-current],nav:has(.secondary[aria-current]) #more {
@@ -479,8 +480,8 @@ nav a { padding-block:8px }
   .signin { padding:16px }
   #login input { font-size:16px }
   .identity #install { margin:16px 0 0 }
-  .desk-title button { height:40px }
-  .desk-agenda .desk-title { margin-bottom:0 }
+  .desk-agenda .desk-title button { height:40px }
+  #dashboard .desk-agenda .desk-title { margin-bottom:0 }
   .lesson-line,.desk-link { padding-inline:0 }
   .lesson-line svg,.desk-link svg:last-child { width:14px }
 }
@@ -491,7 +492,7 @@ nav a { padding-block:8px }
     display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:4px 14px;
     padding:16px 0; border-bottom:1px solid var(--line); align-items:baseline;
   }
-  .personal-marks tr td { width:auto; height:auto; border:0; padding:0; font-size:14px }
+  .breakdown.personal-marks tr td { width:auto; height:auto; border:0; padding:0; font-size:14px }
   .personal-marks tr td:first-child { font-weight:650 }
   .personal-marks tr td:nth-child(2),.personal-marks tr td:last-child { color:var(--secondary); font-size:13px }
   .personal-marks tr td:nth-child(3) { font-weight:650 }
