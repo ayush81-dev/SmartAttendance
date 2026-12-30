@@ -1,7 +1,13 @@
 const { RequestError, subjectId, studentId } = require('./register');
-
 const { validDate } = require('./academics');
 const { checkAssignment } = require('./timetable');
+
+async function requireSubject(db, value) {
+  const id = subjectId(value);
+  const [[row]] = await db.execute('SELECT id FROM subjects WHERE id = ?', [id]);
+  if (!row) throw new RequestError(404, 'Subject not found.');
+  return id;
+}
 
 // Lock just the chosen subject. Camera inference happens before taking this lock.
 async function withClass(db, subject, date, work, account = {}) {
@@ -216,4 +222,4 @@ async function overview(db, cohortId, {date, time}) {
   return { ...roster, courses, closed, date, time };
 }
 
-module.exports = { overview, withClass, setClosed, recentClasses, monthRange, report, latest, history, correctionLog, correctionDetails, correct };
+module.exports = { requireSubject, overview, withClass, setClosed, recentClasses, monthRange, report, latest, history, correctionLog, correctionDetails, correct };

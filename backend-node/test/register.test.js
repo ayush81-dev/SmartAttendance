@@ -132,6 +132,42 @@ test('staff sessions enforce roles, logout, password resets and expiry', async (
   assert.equal((await send('/add-student', expiring.cookie)).status, 401);
 });
 
+test('student sessions cannot reach staff or admin writes in any router', async () => {
+  const sessions = app => app.use((req, res, next) => {
+    req.staff = { id: 8, role: 'student', student_id: 4 };
+    next();
+  });
+  const app = createApp({ db: {}, sessions });
+  for (const path of ['/admin/students', '/cohorts', '/import-students', '/timetable', '/subjects',
+    '/add-student', '/register-face', '/class-status', '/corrections', '/generate-qr/4', '/challenge',
+    '/resolve-qr', '/mark-attendance']) {
+    assert.equal((await post(app, path, { subjectId: 2 })).status, 403, path);
+  }
+});
+
+test('a teacher loses access to an issued pass when the subject is reassigned', async () => {
+  const passes = new Passes();
+  const { token } = passes.issue(4, 2, 'session');
+  let teacher = 5;
+  const db = {
+    async execute(sql) {
+      if (sql.includes('SELECT teacher_id')) return [[{ teacher_id: teacher }]];
+      return [[{ name: 'Student A', roll_no: 'A-01' }]];
+    }
+  };
+  const sessions = app => app.use((req, res, next) => {
+    req.staff = { id: 5, role: 'teacher' };
+    req.sessionKey = 'session';
+    next();
+  });
+  const app = createApp({ db, passes, sessions });
+  const scan = path => post(app, path, { token, subjectId: 2 });
+  assert.deepEqual((await scan('/resolve-qr')).data, { name: 'Student A', roll_no: 'A-01' });
+  teacher = 9;
+  assert.equal((await scan('/resolve-qr')).status, 403);
+  assert.equal((await scan('/challenge')).status, 403);
+});
+
 test('login throttles repeated requests', async () => {
   const app = createApp({ db: {} });
   for (let i = 0; i < 10; i++) await post(app, '/login', { username: 'teacher' });

@@ -1,6 +1,14 @@
 const { RequestError, studentId, studentDetails, subjectId } = require('./register');
 const { transaction } = require('./academics');
 
+async function requireStudent(db, id, course) {
+  const [[row]] = await db.execute(
+    'SELECT id, name, roll_no, face_encoding FROM students WHERE id = ?' +
+    (course ? ' AND cohort_id = (SELECT cohort_id FROM subjects WHERE id = ?)' : ''), course ? [id, course] : [id]);
+  if (!row) throw new RequestError(404, 'Student not found.');
+  return row;
+}
+
 function selection(body) {
   const from = subjectId(body.cohortId);
   if (!Array.isArray(body.students) || !body.students.length || body.students.length > 500) {
@@ -62,4 +70,4 @@ async function manageStudents(db, body, date) {
   });
 }
 
-module.exports = { selection, checkDestination, manageStudents };
+module.exports = { requireStudent, selection, checkDestination, manageStudents };
