@@ -308,11 +308,15 @@ async function checkPreview(browser, errors) {
   assert.equal(await page.locator('.day-detail p').count(), 3);
   await page.locator('#bell').click();
   await page.getByRole('button', {name:'Check my attendance'}).click();
-  await page.locator('.personal-marks td.low').first().waitFor();
+  await page.waitForURL('**/#reports');
+  await page.locator('.month-grid button[aria-pressed=true]').filter({hasText:'30'}).waitFor();
+  await page.locator('.personal-marks td.low').first().scrollIntoViewIfNeeded();
+  await snapshot(page, 'student-advice');
   const noteWidth = await page.locator('.personal-marks td.low').first().evaluate(td =>
     td.clientWidth / td.parentElement.clientWidth);
-  assert.ok(noteWidth > 0.95, 'The attendance advice should span the whole mobile row');
+  assert.ok(noteWidth > 0.95, 'The attendance advice should span the whole mobile row, got ' + noteWidth);
   await page.setViewportSize({ width: 320, height: 760 });
+  await page.locator('.personal-marks td.low').first().scrollIntoViewIfNeeded();
   await snapshot(page, 'student320');
   await page.setViewportSize({ width: 375, height: 820 });
   assert.equal(await page.getByRole('navigation').getByRole('link').count(), 4);
@@ -333,6 +337,7 @@ async function checkPreview(browser, errors) {
   const lines = require('node:fs').readFileSync(await csvFile.path(), 'utf8').trim().split(/\r?\n/);
   assert.equal(lines.length, 1 + await page.locator('#report tbody tr').count());
   assert.match(lines.join(' '), /Ananya Patel/);
+  await page.locator('.roster-tools').scrollIntoViewIfNeeded();
   await snapshot(page, 'low-mobile');
   await page.getByRole('link', {name:'Daily register'}).click();
   await page.getByText('Reopen class').waitFor();

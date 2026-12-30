@@ -99,7 +99,7 @@ export function showEligibility(data, personal) {
         'Attend ' + score.needed + ' more ' + (score.needed === 1 ? 'class' : 'classes') + ' in a row';
     }
     row.append(who, node('td', score.attended + ' / ' + score.total),
-      node('td', score.rate === null ? '—' : score.rate + '%'), result);
+      node('td', score.rateLabel), result);
   }
   results.replaceChildren(node('p', met + ' meet the target · ' + below + ' below · ' +
     (entries.length - met - below) + ' without counted classes', 'exam-summary'), table,

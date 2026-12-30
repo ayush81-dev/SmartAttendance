@@ -27,7 +27,7 @@ export async function makePdf({ title, month, stats, personal }) {
     text(month, 663, 60);
     rule(78);
     text(title, 52, 121, 26, 690, true);
-    text('Monthly attendance   ' + stats.rate + '%     /     ' + stats.days.length + ' class dates', 52, 154);
+    text('Monthly attendance   ' + stats.rateLabel + '     /     ' + stats.days.length + ' class dates', 52, 154);
     const columns = [52, 335, 447, 545];
     const labels = [personal ? 'Subject' : 'Student / Roll number', 'Attended', 'Rate', 'Standing'];
     labels.forEach((label, j) => text(label, columns[j], 207, 13, 250, true));
@@ -37,7 +37,7 @@ export async function makePdf({ title, month, stats, personal }) {
       const y = 241 + index * 31;
       text(item.name + (personal ? '' : ' / ' + item.roll_no), 52, y, 13, 265);
       text(item.present + ' / ' + item.total, 335, y);
-      text(item.total ? item.rate + '%' : '—', 447, y);
+      text(item.rateLabel, 447, y);
       text(!item.total ? 'No classes' : item.below ? 'Below 75%' : 'At or above 75%',
         545, y, 13, 195, false, item.below ? '#a23923' : '#263852');
       rule(y + 9);

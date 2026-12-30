@@ -1,8 +1,8 @@
 import { forecast } from './eligibility.mjs';
 
 export function standing(present, total) {
-  const { met, rate, needed, canMiss } = forecast(present, total);
-  return { total, present, rate, below: met === false, needed, canMiss };
+  const { met, rate, rateLabel, needed, canMiss } = forecast(present, total);
+  return { total, present, rate, rateLabel, below: met === false, needed, canMiss };
 }
 
 // Keep blank weekdays, days with no class and confirmed zero attendance distinct.
@@ -16,7 +16,7 @@ export function calendarCells(month, days) {
   for (let n = 1; n <= count; n++) {
     const date = month + '-' + String(n).padStart(2, '0');
     const day = byDate.get(date);
-    const level = !day?.total ? 'empty' : !day.present ? 'none' : day.present === day.total ? 'full' : 'partial';
+    const level = !day?.total ? 'empty' : !day.present ? 'none' : day.present === day.total ? 'full' : day.below ? 'short' : 'partial';
     cells.push({ date, n, level, day });
   }
   return cells;

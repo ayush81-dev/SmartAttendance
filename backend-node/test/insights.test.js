@@ -11,6 +11,9 @@ test('attendance forecast gives the last safe absence and first recovery class',
   assert.equal(forecast(4, 5, 100).needed, null);
   assert.equal(forecast(1499, 1999).rate, 75);
   assert.equal(forecast(1499, 1999).met, false);
+  assert.equal(forecast(1499, 1999).rateLabel, '<75%');
+  assert.equal(forecast(3, 4).rateLabel, '75%');
+  assert.equal(forecast(9999, 10000, 100).rateLabel, '<100%');
   for (const target of [1, 60, 75, 90, 99, 100]) {
     for (let n = 1; n <= 40; n++) for (let a = 0; a <= n; a++) {
       const score = forecast(a, n, target);
@@ -30,11 +33,11 @@ test('calendar aligns Monday first and distinguishes absences from days off', as
   const { calendarCells } = await import('../public/summary.mjs');
   const cells = calendarCells('2024-02', [
     {date:'2024-02-01', present:0, total:2},
-    {date:'2024-02-03', present:1, total:2},
+    {date:'2024-02-03', present:1, total:2, below:true},
     {date:'2024-02-29', present:2, total:2}
   ]);
   assert.deepEqual(cells.slice(0, 3), [null,null,null]);
-  assert.deepEqual(cells.slice(3, 6).map(c => c.level), ['none','empty','partial']);
+  assert.deepEqual(cells.slice(3, 6).map(c => c.level), ['none','empty','short']);
   assert.equal(cells.at(-1).level, 'full');
   assert.equal(cells.at(-1).n, 29);
   assert.equal(calendarCells('2025-02', []).at(-1).n, 28);

@@ -160,6 +160,14 @@ Only students on that closed roster are eligible. The original scan and check-in
 - **Reports** shows attendance by date for the selected month, with one line per student. **My attendance** shows the student's subjects and class dates. The overall rate uses total attended classes divided by total eligible classes. Each subject counts separately, including on the same date.
 - The in-app warning appears below 75% for the selected month. For example, a student at 2 of 4 needs four consecutive attendances to reach 6 of 8. This estimate assumes enough classes remain in the month. No messages are sent. **Download PDF** creates a report on demand in the browser. Pages are rendered as images to preserve names in the browser's fonts.
 
+## Explore attendance and alerts
+
+- In **Reports** or **My attendance**, choose a month and select a coloured date. Students can see their marks by subject. Staff can expand the list of absent students for the selected subject. Unmarked dates have no closed register for that person or class.
+- **Subject comparison** uses the student's own marks or, for staff, totals across each visible subject's closed rosters. Teachers see only assigned subjects in the selected class. A vertical marker shows 75%.
+- Staff can choose **Below 75%** to list students with recorded classes below the monthly target, starting with the lowest rate. **Export list** saves just this list as CSV. The PDF continues to include all entries.
+- **Eligibility** calculates how many consecutive classes a student must attend to reach a target or can miss while staying at it. For example, 9 of 10 allows two absences at 75%. At 9 of 12, the next class is required. At a target of 100%, a counted absence cannot be made up. Forecasts use exact fractions and assume no further exemptions.
+- The **Notifications** bell checks the current school month when opened. Students see their subjects below 75%, pending leave count and five recent leave decisions. Staff see the selected subject's attendance warnings and pending requests. Leave updates are independent of the report month. Open the bell again to refresh. Notifications stay in the app.
+
 ## Local setup without Docker
 
 Use Node.js 22 or later, MySQL 8+ and Python 3.13. Building dlib may require CMake and a C++ compiler. On macOS, install the Xcode Command Line Tools and CMake first.
@@ -177,7 +185,7 @@ Create a local application account with SELECT, INSERT and UPDATE permissions on
 
 ### Upgrading an existing database
 
-Phases 6 and 7 use the Phase 5 schema without a migration. Skip this section for a new database. Stop the old services, back up the database and keep the original Node environment settings. Inspect the existing tables before changing them.
+Phases 6–8 use the Phase 5 schema without a migration. Skip this section for a new database. Stop the old services, back up the database and keep the original Node environment settings. Inspect the existing tables before changing them.
 
 - If `cohorts`, `leave_requests` and both `cohort_id` columns exist, skip these migrations.
 - If `timetable`, `corrections` and `subjects.teacher_id` already exist, go directly to **Enable separate classes and leave**.

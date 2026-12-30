@@ -48,7 +48,7 @@ function attendanceMap(month, stats, personal) {
     if (day === stats.days.at(-1)) select(button, day);
   }
   const key = node('div', '', 'map-key');
-  for (const [level, text] of [['full','All present'],['partial','Some present'],['none','All absent'],['empty','No class']]) {
+  for (const [level, text] of [['full','All present'],['partial','75–99%'],['short','Below 75%'],['none','All absent'],['empty','No class']]) {
     key.append(node('span', text, level));
   }
   section.append(key, detail);
@@ -62,7 +62,7 @@ function compareSubjects(items, personal) {
   for (const item of items) {
     const score = standing(item.present, item.total);
     const line = node('div', '', 'subject-rate');
-    line.append(node('strong', item.name), node('span', score.total ? score.rate + '%' : '—', score.below ? 'low' : ''));
+    line.append(node('strong', item.name), node('span', score.rateLabel, score.below ? 'low' : ''));
     if (score.total) {
       const bar = node('progress');
       bar.max = item.total;
@@ -98,7 +98,7 @@ function rosterBreakdown(entries, month, title, focusLow) {
   const filter = control('Below 75% (' + low.length + ')', () => display(true));
   const download = control('Export list', () => {
     const rows = [['Subject and class', 'Month', 'Name', 'Roll number', 'Attended', 'Total', 'Rate', 'Consecutive classes needed']];
-    for (const item of low) rows.push([title, month, item.name, item.roll_no, item.present, item.total, item.rate + '%', item.needed]);
+    for (const item of low) rows.push([title, month, item.name, item.roll_no, item.present, item.total, item.rateLabel, item.needed]);
     saveFile(new Blob(['\ufeff', csv(rows)], { type: 'text/csv;charset=utf-8' }), 'below-75-' + month + '.csv');
   });
   download.disabled = !low.length;
@@ -136,7 +136,7 @@ function tableFor(entries, personal) {
     const status = node('td', note(item, personal), item.below ? 'low' : '');
     if (personal && item.total && !item.below) status.prepend(node('strong', 'At or above 75%'), node('br'));
     row.append(title, node('td', item.present + ' / ' + item.total),
-      node('td', item.total ? item.rate + '%' : '—'), status);
+      node('td', item.rateLabel), status);
   }
   return table;
 }
@@ -149,7 +149,7 @@ export function showReport(data, personal, title, focusLow = false) {
   const report = el('report');
   report.replaceChildren();
   const overview = node('div', '', 'overview');
-  const total = node('strong', stats.total ? stats.rate + '%' : '—');
+  const total = node('strong', stats.rateLabel);
   overview.append(total, node('span', personal ? 'Overall attendance' : 'Class attendance'));
   if (below) overview.append(node('span', below + ' ' + (below === 1 ? descriptor.slice(0, -1) : descriptor) + ' below 75%', 'low'));
   const charts = node('div', '', 'report-charts');

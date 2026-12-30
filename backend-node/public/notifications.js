@@ -42,7 +42,7 @@ export function setupNotifications(open) {
       else if (!low.length) list.append(node('p', 'No attendance below 75%.'));
       else if (personal) {
         for (const item of low) {
-          list.append(node('p', item.name + ' · ' + item.rate + '%', 'low'));
+          list.append(node('p', item.name + ' · ' + item.rateLabel, 'low'));
         }
         list.append(link('Check my attendance', 'reports'));
       } else {
