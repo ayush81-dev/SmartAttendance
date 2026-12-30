@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 190" stroke="#a3d6b8" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <g id="window">
+      <path d="M0 0h12v22H0zM6 0v22M0 8h12M-2 24h16"/>
+    </g>
+    <g id="floor">
+      <use href="#window"/><use href="#window" x="24"/><use href="#window" x="48"/><use href="#window" x="72"/>
+    </g>
+    <g id="wing">
+      <path d="M0 184V92h112v92M-3 92v-4h115M6 88v-8h106M0 98h112M0 135h112M0 139h112M0 178h112"/>
+      <use href="#floor" x="14" y="104"/><use href="#floor" x="14" y="146"/>
+    </g>
+    <g id="tree" fill="#154b40">
+      <path d="M0 0q-21 0-16-26-13-13 2-32-2-24 14-36 17 13 14 36 14 17 4 32Q23 0 0 0Z"/>
+      <path fill="none" d="M0 25v-95M0-15l11-14M0-9l-10-15M0-37l-8-14M0-48l6-10"/>
+    </g>
+    <g id="pillar">
+      <path d="M0 0h14v5H0zM3 5 2 78h10L11 5M6 9v65M0 78h14v5H0z"/>
+    </g>
+  </defs>
+  <g opacity=".52">
+    <circle cx="277" cy="115" r="102" stroke-dasharray="2 4"/>
+    <circle cx="277" cy="115" r="91"/>
+    <path d="M77 49q6-1 10 5 4-6 10-6m18-16q6-1 10 5 4-6 10-6m239 11q6-1 10 5 4-6 10-6"/>
+    <path d="M19 187h415M44 181h37m-27-6h22"/>
+    <use href="#wing" x="90"/><use href="#wing" transform="translate(424) scale(-1 1)"/>
+    <path fill="#154b40" d="M198 185V83l59-39 59 39v102z"/>
+    <path d="M188 82l69-44 69 44H188v6h138v-6M205 77l52-33 52 33zM195 88v6h124v-6M257 38V9l28 4-28 8"/>
+    <circle cx="257" cy="64" r="9"/><path d="M257 58v6l4 2"/>
+    <use href="#pillar" x="201" y="94"/><use href="#pillar" x="225" y="94"/>
+    <use href="#pillar" x="275" y="94"/><use href="#pillar" x="299" y="94"/>
+    <path d="M244 176v-40a13 13 0 0 1 26 0v40m-26-38h26m-13 0v38m-64 6h128m-124-5h120m-129 10h138"/>
+    <use href="#tree" x="91" y="160"/><use href="#tree" x="61" y="169" transform="translate(10 47) scale(.72)"/>
+    <use href="#tree" x="396" y="160"/><use href="#tree" x="435" y="164"/>
+  </g>
+</svg>

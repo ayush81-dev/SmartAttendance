@@ -1,0 +1,40 @@
+name: Register checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: register_test
+          MYSQL_USER: register_ci
+          MYSQL_PASSWORD: local_ci_only
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    defaults:
+      run:
+        working-directory: backend-node
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: register_ci
+      DB_PASSWORD: local_ci_only
+      DB_NAME: register_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: MYSQL_PWD="$DB_PASSWORD" mysql -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" < schema.sql
+      - run: npm install --no-save --ignore-scripts playwright-core@1.58.2
+      - run: node checks/browser.cjs

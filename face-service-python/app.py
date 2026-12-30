@@ -1,119 +1,72 @@
-from flask import Flask, request, jsonify
-from flask_cors import CORS
+"""Loopback-only face processing. The Node service owns all student data."""
+import base64
+import binascii
+import io
+
 import face_recognition
 import numpy as np
-import base64
-import io
-import json
-import os
+from flask import Flask, jsonify, request
 from PIL import Image
-import mysql.connector
-from dotenv import load_dotenv
-
-load_dotenv()
 
 app = Flask(__name__)
-CORS(app)
+app.config.update(MAX_CONTENT_LENGTH=2 * 1024 * 1024, TRUSTED_HOSTS=["127.0.0.1", "localhost"])
 
-# Database connection
-def get_db_connection():
-    return mysql.connector.connect(
-        host=os.getenv('DB_HOST'),
-        user=os.getenv('DB_USER'),
-        password=os.getenv('DB_PASSWORD'),
-        database=os.getenv('DB_NAME')
-    )
 
-def decode_image(base64_string):
-    if ',' in base64_string:
-        base64_string = base64_string.split(',')[1]
-    image_bytes = base64.b64decode(base64_string)
-    image = Image.open(io.BytesIO(image_bytes))
-    return np.array(image)
+class CaptureError(ValueError):
+    pass
 
-@app.route('/')
-def home():
-    return jsonify({"message": "Face recognition service is running"})
 
-# Route to register a student's face
-# Saves the face encoding permanently in the MySQL students table
-@app.route('/register-face', methods=['POST'])
-def register_face():
-    data = request.json
-    student_id = data.get('studentId')
-    image_data = data.get('image')
+@app.before_request
+def server_only():
+    if "Origin" in request.headers:
+        return jsonify(error="Use the attendance server."), 403
 
-    if not student_id or not image_data:
-        return jsonify({"error": "studentId and image are required"}), 400
 
+@app.errorhandler(CaptureError)
+def invalid_capture(error):
+    return jsonify(error=str(error)), 400
+
+
+def capture(data):
+    value = data.get("image") if isinstance(data, dict) else None
+    prefix = "data:image/jpeg;base64,"
+    if not isinstance(value, str) or not value.startswith(prefix):
+        raise CaptureError("Capture a JPEG image first.")
     try:
-        image = decode_image(image_data)
-        face_encodings = face_recognition.face_encodings(image)
+        raw = base64.b64decode(value[len(prefix):], validate=True)
+        with Image.open(io.BytesIO(raw), formats=["JPEG"]) as photo:
+            if photo.width * photo.height > 2_000_000:
+                raise CaptureError("Image is too large.")
+            pixels = np.array(photo.convert("RGB"))
+    except (OSError, binascii.Error, Image.DecompressionBombError, UnicodeError) as exc:
+        raise CaptureError("Invalid image. Retake the photo.") from exc
 
-        if len(face_encodings) == 0:
-            return jsonify({"error": "No face detected in the image"}), 400
+    locations = face_recognition.face_locations(pixels)
+    if not locations:
+        raise CaptureError("No face detected. Look at the camera and try again.")
+    if len(locations) != 1:
+        raise CaptureError("Keep only one person in the frame.")
+    return face_recognition.face_encodings(pixels, locations)[0]
 
-        # Convert the encoding (a numpy array) into a JSON string for storage
-        encoding_json = json.dumps(face_encodings[0].tolist())
 
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute(
-            "UPDATE students SET face_encoding = %s WHERE id = %s",
-            (encoding_json, student_id)
-        )
-        conn.commit()
-        rows_affected = cursor.rowcount
-        cursor.close()
-        conn.close()
+@app.post("/encode")
+def encode():
+    return jsonify(encoding=capture(request.get_json()).tolist())
 
-        if rows_affected == 0:
-            return jsonify({"error": "No student found with this ID"}), 404
 
-        return jsonify({"message": f"Face registered successfully for student {student_id}"})
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-# Route to verify a face against the stored encoding in MySQL
-@app.route('/verify-face', methods=['POST'])
+@app.post("/verify-face")
 def verify_face():
-    data = request.json
-    student_id = data.get('studentId')
-    image_data = data.get('image')
-
-    if not student_id or not image_data:
-        return jsonify({"error": "studentId and image are required"}), 400
-
+    data = request.get_json()
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT face_encoding FROM students WHERE id = %s", (student_id,))
-        row = cursor.fetchone()
-        cursor.close()
-        conn.close()
+        known = np.asarray(data.get("encoding"), dtype=float)
+    except (AttributeError, ValueError, TypeError, OverflowError) as exc:
+        raise CaptureError("Invalid reference face.") from exc
+    if known.shape != (128,) or not np.isfinite(known).all():
+        raise CaptureError("Invalid reference face.")
+    candidate = capture(data)
+    match = face_recognition.compare_faces([known], candidate, tolerance=0.5)[0]
+    return jsonify(match=bool(match))
 
-        if row is None or row[0] is None:
-            return jsonify({"error": "No registered face found for this student"}), 404
 
-        known_encoding = np.array(json.loads(row[0]))
-
-        image = decode_image(image_data)
-        face_encodings = face_recognition.face_encodings(image)
-
-        if len(face_encodings) == 0:
-            return jsonify({"error": "No face detected in the image"}), 400
-
-        result = face_recognition.compare_faces([known_encoding], face_encodings[0], tolerance=0.5)
-        distance = face_recognition.face_distance([known_encoding], face_encodings[0])[0]
-
-        return jsonify({
-            "match": bool(result[0]),
-            "confidence": round(float(1 - distance) * 100, 2)
-        })
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-if __name__ == '__main__':
-    app.run(port=5001, debug=True, use_reloader=False)
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5001, debug=False, use_reloader=False)
