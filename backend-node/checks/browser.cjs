@@ -31,7 +31,7 @@ async function run() {
     await page.getByText(/Add your first student/).waitFor();
     await page.getByRole('button', { name: 'Add student' }).click();
     await page.getByLabel('Full name').fill('Test Student');
-    await page.getByLabel('Roll number').fill('T-01');
+    await page.getByLabel('Roll number', { exact: true }).fill('T-01');
     await page.getByText('Save student').click();
     await page.getByRole('heading', { name: 'Register face' }).waitFor();
     await page.getByRole('button', { name: 'Close', exact: true }).click();
