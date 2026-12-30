@@ -1,6 +1,6 @@
 const { randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
-const { RequestError, studentId, subjectId } = require('./register');
+const { RequestError, studentId, cohortId } = require('./register');
 
 const { recoveryCodes, rateLimit } = require('./recovery');
 const derive = promisify(scrypt);
@@ -113,10 +113,10 @@ function installSessions(app, db, now = Date.now) {
   });
 
   app.post('/admin/private/student-access', async (req, res) => {
-    const { action, student, cohortId } = req.body;
+    const { action, student } = req.body;
     const id = studentId(student?.id);
     const name = username(req.body.username);
-    const identity = [id, subjectId(cohortId), student.roll_no];
+    const identity = [id, cohortId(req.body.cohortId), student.roll_no];
     if (action === 'create') {
       // The generated secret is discarded. The student chooses a password with a one-time code.
       const hash = await hashPassword(randomBytes(32).toString('base64url'));

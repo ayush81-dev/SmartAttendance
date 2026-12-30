@@ -1,6 +1,6 @@
 import { request } from './api.js';
+import { el } from './ui.js';
 
-const el = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
 const subject = el('subject');
 const video = el('camera');

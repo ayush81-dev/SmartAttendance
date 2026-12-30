@@ -1,11 +1,12 @@
 import { manageStudent, moveStudents } from './students.js';
 import { request } from './api.js';
-import { filterRecords, csv } from './records.mjs';
+import { filterRecords, csvFile } from './records.mjs';
 import { setupCheckIn } from './check-in.js';
 import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { setupNotifications } from './notifications.js';
 import { showReport } from './reports.js';
-import { showPlan, reviewMark, edit, field, input, pick } from './planning.js';
+import { showPlan, reviewMark } from './planning.js';
+import { edit, field, input, pick } from './forms.js';
 import { importRoster } from './roster-import.js';
 import { showClassHeading, showDashboard } from './dashboard.js';
 import { showLeaves, showEligibility } from './academics.js';
@@ -27,6 +28,10 @@ const checkIn = setupCheckIn(load);
 let nextFilter = '';
 let view, profile, personal, admin, register, records = [], filtered = [], page = 0, sequence = 0, status = '';
 const courseName = () => subject.selectedOptions[0]?.text || '';
+
+function selectedCohort() {
+  return profile.cohorts.find(c => c.id === Number(cohort.value));
+}
 
 function showSubjects() {
   const buttons = Array.from(subject.options, option => {
@@ -54,7 +59,6 @@ function setupNavigation() {
   const nav = el('navigation');
   nav.classList.toggle('personal', personal);
   if (personal) return;
-  // Keep the first four destinations within thumb reach, in desktop order.
   const links = Array.from(nav.querySelectorAll('a:not([hidden])'));
   links.forEach((link, i) => link.classList.toggle('secondary', i >= 4));
   el('more').onclick = () => {
@@ -81,7 +85,7 @@ function navigate() {
   const fixedTitles = { timetable: 'Weekly timetable', students: 'Class roster' };
   el('page-head').classList.toggle('class-banner', dashboard);
   el('class-counts').hidden = el('last-update').hidden = !dashboard;
-  if (dashboard) showClassHeading(profile.cohorts.find(c => c.id === Number(cohort.value)));
+  if (dashboard) showClassHeading(selectedCohort());
   else el('title').textContent = fixedTitles[view] || (personal ? personalTitles[view] : courseName());
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
@@ -104,6 +108,10 @@ function navigate() {
   load();
 }
 
+function registerCounts() {
+  return { total: records.length, present: records.filter(row => row.positive).length };
+}
+
 function updateSummary() {
   const meeting = register.meeting;
   if (meeting) {
@@ -111,8 +119,7 @@ function updateSummary() {
     el('today-slot').replaceChildren(icon('date'), details.filter(Boolean).join(' · '));
     el('today-slot').hidden = false;
   }
-  const total = records.length;
-  const present = records.filter(r => r.positive).length;
+  const { total, present } = registerCounts();
   const percent = total ? Math.round(100 * present / total) : 0;
   el('percent').textContent = total ? percent + '%' : '—';
   el('rate-label').textContent = register.closed ? 'final attendance' : 'checked in';
@@ -137,8 +144,9 @@ function tableHead() {
   columns.push('Action');
   el('columns').replaceChildren(...columns.map((label, index) => {
     if (label.match(/^\d{4}-/)) {
-      const cell = node('th', formatDate(label).slice(0, -5), 'past');
-      cell.title = formatDate(label);
+      const date = formatDate(label);
+      const cell = node('th', date.slice(0, -5), 'past');
+      cell.title = date;
       return cell;
     }
     return node('th', label, index === 1 ? 'roll' : label === 'Check-in' ? 'time' : label === 'Action' ? 'action' : '');
@@ -172,21 +180,9 @@ async function load() {
       el('prev').disabled = el('next').disabled = true;
       return;
     }
-    if (view === 'overview') {
-      const data = await request('/admin/overview?cohortId=' + cohort.value);
-      if (current !== sequence) return;
-      setDate(data.date);
-      showDashboard(data, openView);
-      return;
-    }
-    if (view === 'timetable') {
-      const plan = await request('/timetable?cohortId=' + cohort.value);
-      if (current === sequence) showPlan(plan, profile, load);
-      return;
-    }
     const params = new URLSearchParams();
-    if (view === 'students') params.set('cohortId', cohort.value);
-    if (!personal && view !== 'students') params.set('subjectId', subject.value);
+    if (['overview', 'timetable', 'students'].includes(view)) params.set('cohortId', cohort.value);
+    else if (!personal) params.set('subjectId', subject.value);
     if (view === 'eligibility') {
       params.set('start', el('exam-from').value);
       params.set('end', el('exam-to').value);
@@ -197,6 +193,11 @@ async function load() {
     }
     const data = await request(views[view].path + (params.size ? '?' + params : ''));
     if (current !== sequence) return;
+    if (view === 'overview') {
+      setDate(data.date);
+      return showDashboard(data, openView);
+    }
+    if (view === 'timetable') return showPlan(data, profile, load);
     if (view === 'leave') return showLeaves(data, profile, load);
     if (view === 'eligibility') return showEligibility(data, personal);
     if (view === 'reports') {
@@ -330,7 +331,7 @@ function download() {
     : [courseName(), row.name, row.roll_no, row.state, row.time, row.date || el('today').dateTime, row.revision ? 'Yes' : 'No']);
   const headings = view === 'students' ? ['Student', 'Roll number', 'Face registration']
     : ['Subject', 'Student', 'Roll number', 'Status', 'Check-in', 'Date', 'Corrected'];
-  const file = new Blob(['\ufeff', csv([headings, ...rows])], { type: 'text/csv;charset=utf-8' });
+  const file = csvFile([headings, ...rows]);
   saveFile(file, `${view}-${subject.value}-${el('day').value || el('today').dateTime}.csv`);
 }
 
@@ -338,7 +339,7 @@ el('exam-options').onsubmit = event => { event.preventDefault(); load(); };
 el('exam-options').oninput = () => { el('academic').textContent = 'Select Calculate to update the estimate.'; sequence++; };
 el('exclude').onchange = () => el('exam-options').requestSubmit();
 function studentContext() {
-  return { source:profile.cohorts.find(c => c.id === Number(cohort.value)), classes:profile.cohorts,
+  return { source:selectedCohort(), classes:profile.cohorts,
     caption:className, sample:profile.sample, reload:load };
 }
 el('promote').onclick = () => moveStudents(records, studentContext());
@@ -370,8 +371,7 @@ for (const field of ['search', 'day']) el(field).oninput = () => { page = 0; ren
 const classDialog = el('class-dialog');
 el('cancel-class').onclick = () => classDialog.close();
 el('finish').onclick = () => {
-  const present = records.filter(row => row.positive).length;
-  const total = records.length;
+  const { total, present } = registerCounts();
   const body = { subjectId: subject.value, date: register.date, total, present, closed: !register.closed };
   el('class-title').textContent = (body.closed ? 'Close ' : 'Reopen ') + courseName() + '?';
   el('class-note').textContent = body.closed
@@ -496,7 +496,7 @@ function editClass(current) {
   });
 }
 el('new-class').onclick = () => editClass();
-el('rename-class').onclick = () => editClass(profile.cohorts.find(c => c.id === Number(cohort.value)));
+el('rename-class').onclick = () => editClass(selectedCohort());
 
 async function start() {
   try {

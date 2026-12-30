@@ -1,4 +1,5 @@
-const { RequestError, subjectId } = require('./register');
+const { withTransaction } = require('./config/db');
+const { RequestError, subjectId, cohortId, recordId } = require('./register');
 
 function checkAssignment(account, subject) {
   if (account.role === 'teacher' && subject?.teacher_id !== account.id) {
@@ -9,7 +10,7 @@ function checkAssignment(account, subject) {
 async function timetable(db, account, selected) {
   const cohort = account.role === 'student'
     ? '(SELECT cohort_id FROM students WHERE id = ?)' : '?';
-  const scope = account.role === 'student' ? account.student_id : subjectId(selected ?? 1);
+  const scope = account.role === 'student' ? account.student_id : cohortId(selected ?? 1);
   const scoped = account.role === 'teacher';
   const [courses] = await db.execute(`
     SELECT s.id, s.name, s.teacher_id, a.username AS teacher
@@ -39,16 +40,14 @@ function parseSlot(body) {
 // Serialize edits to avoid concurrent roster and teacher conflicts.
 async function changePlan(db, body) {
   const course = subjectId(body?.subjectId);
-  const conn = await db.getConnection();
-  try {
-    await conn.beginTransaction();
+  return withTransaction(db, async conn => {
     const [courses] = await conn.query('SELECT id, teacher_id, cohort_id FROM subjects ORDER BY id FOR UPDATE');
     const selected = courses.find(s => s.id === course);
     if (!selected) throw new RequestError(404, 'Subject not found.');
     if (body.action === 'assign') {
       if (selected.teacher_id !== body.previous) throw new RequestError(409, 'Assignment changed. Reload first.');
       if (body.teacherId !== null) {
-        const [[teacher]] = await conn.execute("SELECT id FROM accounts WHERE id = ? AND role = 'teacher'", [subjectId(body.teacherId)]);
+        const [[teacher]] = await conn.execute("SELECT id FROM accounts WHERE id = ? AND role = 'teacher'", [recordId(body.teacherId, 'Choose a teacher account.')]);
         if (!teacher) throw new RequestError(400, 'Choose a teacher account.');
         const [[conflict]] = await conn.execute(`
           SELECT other.id FROM timetable own JOIN timetable other
@@ -59,7 +58,7 @@ async function changePlan(db, body) {
       }
       await conn.execute('UPDATE subjects SET teacher_id = ? WHERE id = ?', [body.teacherId, course]);
     } else {
-      const id = body.id == null ? null : subjectId(body.id);
+      const id = body.id == null ? null : recordId(body.id, 'Choose a timetable slot.');
       if (id) {
         const [[slot]] = await conn.execute('SELECT subject_id FROM timetable WHERE id = ?', [id]);
         if (slot?.subject_id !== course) throw new RequestError(409, 'Slot changed. Reload first.');
@@ -80,14 +79,8 @@ async function changePlan(db, body) {
           [course, day, start, end, room]);
       } else throw new RequestError(400, 'Choose a timetable action.');
     }
-    await conn.commit();
     return { saved: true };
-  } catch (error) {
-    await conn.rollback();
-    throw error;
-  } finally {
-    conn.release();
-  }
+  });
 }
 
 module.exports = { checkAssignment, timetable, parseSlot, changePlan };

@@ -15,3 +15,7 @@ export function csv(rows) {
   }
   return rows.map(row => row.map(quote).join(',')).join('\r\n');
 }
+
+export function csvFile(rows) {
+  return new Blob(['\ufeff', csv(rows)], { type: 'text/csv;charset=utf-8' });
+}

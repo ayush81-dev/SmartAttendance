@@ -1,6 +1,6 @@
 import { request } from './api.js';
-import { el, node, saveFile } from './ui.js';
-import { control, field } from './planning.js';
+import { el, node, saveFile, control } from './ui.js';
+import { field } from './forms.js';
 
 const sheetNS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const relNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

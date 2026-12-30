@@ -15,7 +15,7 @@ const style = read('styles.css').replace('campus.svg', svg('campus.svg')).replac
   '.demo button{height:32px;color:var(--accent);font-size:12px}';
 
 // All shared modules use named exports. Validate the combined scope before writing.
-const modules = ['ui.js', 'summary.mjs', 'records.mjs', 'pdf.js', 'reports.js', 'planning.js', 'eligibility.mjs', 'academics.js', 'dashboard.js', 'notifications.js', 'students.js', 'roster-import.js', '../checks/sample.js', 'app.js'];
+const modules = ['ui.js', 'forms.js', 'summary.mjs', 'records.mjs', 'pdf.js', 'reports.js', 'planning.js', 'eligibility.mjs', 'academics.js', 'dashboard.js', 'notifications.js', 'students.js', 'roster-import.js', '../checks/sample.js', 'app.js'];
 const source = modules.map(read).join('\n')
   .replace(/^import .*$/gm, '').replace(/^export /gm, '')
   .replace("const { makePdf } = await import('./pdf.js');", '')

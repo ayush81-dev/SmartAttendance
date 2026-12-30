@@ -1,7 +1,6 @@
-import { el, node } from './ui.js';
-import { control, edit, field, input, pick } from './planning.js';
+import { el, node, control, notice } from './ui.js';
+import { edit, field, input, pick, secretField } from './forms.js';
 import { request } from './api.js';
-import { notice } from './dashboard.js';
 
 function identity({ id, name, roll_no }) {
   return { id, name, roll_no };
@@ -30,9 +29,7 @@ function studentAccess(person, context) {
   account.readOnly = action !== 'create';
   account.autocomplete = 'off';
   const fields = [field('Student username', account)];
-  const password = input('password', '', 128);
-  password.autocomplete = 'current-password';
-  password.required = true;
+  const password = secretField('current-password', 12);
   if (context.sample) fields.push(node('p', 'Sample only. No password or real account is used.'));
   else fields.push(field('Your administrator password', password));
   let response;

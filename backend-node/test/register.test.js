@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { IncomingMessage, ServerResponse } = require('node:http');
 const { hashPassword, installSessions } = require('../auth');
 const { createApp } = require('../app');
-const { Passes, RequestError, schoolClock, studentDetails, studentId } = require('../register');
+const { Passes, RequestError, schoolClock, studentDetails, studentId, subjectId, cohortId } = require('../register');
 const { checkSchema } = require('../config/db');
 
 // Exercise Express parsing, routes and error handling without opening a network port.
@@ -68,13 +68,10 @@ test('date and time roll over together at midnight in India', () => {
   assert.deepEqual(clock(new Date('2026-12-29T18:30:00Z')), { date: '2026-12-30', time: '00:00:00' });
 });
 
-test('roll numbers are normalized, names may be Unicode, IDs must be integers', () => {
+test('roll numbers are normalized and names may be Unicode', () => {
   assert.deepEqual(studentDetails({ name: '  आशा  सिंह ', roll_no: ' ab-12 ' }), { name: 'आशा सिंह', roll_no: 'AB-12' });
   assert.throws(() => studentDetails({ name: ' ', roll_no: '123' }), RequestError);
   assert.throws(() => studentDetails({ name: 'Student', roll_no: 'x,y' }), RequestError);
-  for (const invalid of [true, 1.5, -2, 0, '', '01', [1], '4294967296']) {
-    assert.throws(() => studentId(invalid), RequestError);
-  }
 });
 
 test('passes are isolated by student, subject and session and expire in five minutes', () => {
@@ -261,4 +258,22 @@ test('search and status apply together, CSV escapes quotes and formula starters'
   assert.deepEqual(filterRecords(rows, filters), rows);
   assert.deepEqual(filterRecords(rows, { ...filters, status: 'Pending' }), []);
   assert.equal(csv([[rows[0].name, '=1+1']]), '"A, ""B""","\'=1+1"');
+});
+
+test('record IDs share the unsigned integer range and identify the invalid field', () => {
+  for (const [parse, message] of [[studentId, /student/], [subjectId, /subject/], [cohortId, /class/]]) {
+    assert.equal(parse(1), 1);
+    assert.equal(parse('4294967295'), 4294967295);
+    for (const value of [null, undefined, true, false, [3], '', '01', 0, -1, 1.5, 4294967296, '4294967296']) {
+      assert.throws(() => parse(value), { status: 400, message });
+    }
+  }
+});
+
+test('spreadsheet downloads preserve the UTF-8 marker, line breaks and escaped values', async () => {
+  const { csvFile } = await import('../public/records.mjs');
+  const file = csvFile([['Name', 'Roll'], ['आशा', '=1+1']]);
+  assert.equal(file.type, 'text/csv;charset=utf-8');
+  const contents = Buffer.from(await file.arrayBuffer()).toString('utf8');
+  assert.equal(contents, '\ufeff"Name","Roll"\r\n"आशा","\'=1+1"');
 });

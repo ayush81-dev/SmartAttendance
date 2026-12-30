@@ -1,4 +1,5 @@
-const { RequestError, studentDetails, subjectId } = require('./register');
+const { withTransaction } = require('./config/db');
+const { RequestError, studentDetails, subjectId, cohortId, recordId } = require('./register');
 const { checkAssignment } = require('./timetable');
 
 function cohortDetails(body) {
@@ -13,27 +14,12 @@ function cohortDetails(body) {
   return [department, semester, section];
 }
 
-async function transaction(db, work) {
-  const conn = await db.getConnection();
-  try {
-    await conn.beginTransaction();
-    const result = await work(conn);
-    await conn.commit();
-    return result;
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
-  }
-}
-
 async function saveCohort(db, body) {
   const details = cohortDetails(body);
-  return transaction(db, async conn => {
+  return withTransaction(db, async conn => {
     try {
       if (body.id != null) {
-        const id = subjectId(body.id);
+        const id = cohortId(body.id);
         const [result] = await conn.execute('UPDATE cohorts SET department=?, semester=?, section=? WHERE id=?', [...details,id]);
         if (!result.affectedRows) throw new RequestError(404, 'Class not found.');
         return { id };
@@ -81,7 +67,7 @@ function normalizeRoster(rows) {
 }
 
 async function importStudents(db, body) {
-  const cohort = subjectId(body.cohortId);
+  const cohort = cohortId(body.cohortId);
   const rows = normalizeRoster(body.rows);
   const [existing] = await db.query('SELECT roll_no FROM students WHERE roll_no IN (?)', [rows.map(r => r.roll_no)]);
   if (existing.length) throw new RequestError(409, 'Already enrolled · ' + existing.slice(0, 8).map(r => r.roll_no).join(', '));
@@ -127,7 +113,7 @@ async function leaves(db, account, query) {
 async function changeLeave(db, account, body, now) {
   const subject = subjectId(body.subjectId);
   const stamp = now.date + ' ' + now.time;
-  return transaction(db, async conn => {
+  return withTransaction(db, async conn => {
     const [[course]] = await conn.execute('SELECT teacher_id, cohort_id FROM subjects WHERE id=? FOR UPDATE', [subject]);
     if (!course) throw new RequestError(404, 'Subject not found.');
     if (account.role === 'student') {
@@ -146,10 +132,10 @@ async function changeLeave(db, account, body, now) {
     checkAssignment(account, course);
     if (!['approved','rejected'].includes(body.status)) throw new RequestError(400, 'Choose approve or reject.');
     const [result] = await conn.execute(`UPDATE leave_requests SET status=?, decided_by=?, decided_at=?
-      WHERE id=? AND subject_id=? AND status='pending'`, [body.status, account.id, stamp, subjectId(body.id), subject]);
+      WHERE id=? AND subject_id=? AND status='pending'`, [body.status, account.id, stamp, recordId(body.id, 'Choose a leave request.'), subject]);
     if (!result.affectedRows) throw new RequestError(409, 'Request unavailable or already reviewed. Refresh the list.');
     return { status: body.status };
   });
 }
 
-module.exports = { transaction, cohortDetails, saveCohort, sessionData, normalizeRoster, importStudents, validDate, leaveDetails, leaves, changeLeave };
+module.exports = { cohortDetails, saveCohort, sessionData, normalizeRoster, importStudents, validDate, leaveDetails, leaves, changeLeave };

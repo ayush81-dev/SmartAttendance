@@ -32,7 +32,7 @@ test('class write failures roll back and release the connection', async () => {
 });
 
 test('a tab left open overnight cannot close the next day', async () => {
-  await assert.rejects(setClosed({}, 1, '2026-01-02', { subjectId: 2, date: '2026-01-01', closed: true }), /Refresh/);
+  await assert.rejects(setClosed({}, { id: 1, role: 'admin' }, '2026-01-02', { subjectId: 2, date: '2026-01-01', closed: true }), /Refresh/);
 });
 
 test('75% threshold is exact and a student with no classes is ungraded', async () => {
@@ -62,7 +62,7 @@ test('a stale attendance count cannot close the class', async () => {
     }
   };
   const body = { subjectId: 2, date: '2026-01-02', closed: true, total: 2, present: 1 };
-  await assert.rejects(setClosed({ getConnection: async () => conn }, 7, body.date, body), { status: 409 });
+  await assert.rejects(setClosed({ getConnection: async () => conn }, { id: 7, role: 'admin' }, body.date, body), { status: 409 });
 });
 
 test('reclosing a class adds only the newly enrolled students to its roster', async () => {
@@ -83,6 +83,6 @@ test('reclosing a class adds only the newly enrolled students to its roster', as
     }
   };
   const body = { subjectId: 2, date: '2026-01-02', closed: true, total: 2, present: 1 };
-  await setClosed({ getConnection: async () => conn }, 7, body.date, body);
+  await setClosed({ getConnection: async () => conn }, { id: 7, role: 'admin' }, body.date, body);
   assert.deepEqual(events, [[[8, 15]], [7, 8], 'commit']);
 });

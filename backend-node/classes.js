@@ -1,4 +1,5 @@
-const { RequestError, subjectId, studentId } = require('./register');
+const { withTransaction } = require('./config/db');
+const { RequestError, subjectId, studentId, cohortId, recordId } = require('./register');
 const { validDate } = require('./academics');
 const { checkAssignment } = require('./timetable');
 
@@ -11,26 +12,17 @@ async function requireSubject(db, value) {
 
 // Lock just the chosen subject. Camera inference happens before taking this lock.
 async function withClass(db, subject, date, work, account = {}) {
-  const conn = await db.getConnection();
-  try {
-    await conn.beginTransaction();
+  return withTransaction(db, async conn => {
     const [[course]] = await conn.execute('SELECT id, teacher_id FROM subjects WHERE id = ? FOR UPDATE', [subject]);
     if (!course) throw new RequestError(404, 'Subject not found.');
     checkAssignment(account, course);
     const [[day]] = await conn.execute(
       'SELECT id, closed_by FROM class_days WHERE subject_id = ? AND date = ?', [subject, date]);
-    const result = await work(conn, day);
-    await conn.commit();
-    return result;
-  } catch (error) {
-    await conn.rollback();
-    throw error;
-  } finally {
-    conn.release();
-  }
+    return work(conn, day);
+  });
 }
 
-async function setClosed(db, actor, date, body, account) {
+async function setClosed(db, account, date, body) {
   const subject = subjectId(body?.subjectId);
   if (date !== body.date || typeof body.closed !== 'boolean') {
     throw new RequestError(400, 'Refresh the register before changing class status.');
@@ -48,8 +40,7 @@ async function setClosed(db, actor, date, body, account) {
       if (moved) throw new RequestError(409, 'This roster includes transferred students. Make corrections in History.');
       const [[correction]] = await conn.execute('SELECT id FROM corrections WHERE class_id = ? LIMIT 1', [id]);
       if (correction) throw new RequestError(409, 'This class has corrections. Make further changes in History.');
-    }
-    if (body.closed) {
+    } else {
       // Freeze exactly the student IDs seen by this transaction, even if enrollment races the close.
       const [roster] = await conn.execute(`
         SELECT s.id, a.id IS NOT NULL AS present FROM students s LEFT JOIN attendance a
@@ -64,7 +55,7 @@ async function setClosed(db, actor, date, body, account) {
       const additions = roster.filter(row => !existing.has(row.id)).map(row => [id, row.id]);
       if (additions.length) await conn.query('INSERT INTO class_members (class_id, student_id) VALUES ?', [additions]);
     }
-    await conn.execute('UPDATE class_days SET closed_by = ? WHERE id = ?', [body.closed ? actor : null, id]);
+    await conn.execute('UPDATE class_days SET closed_by = ? WHERE id = ?', [body.closed ? account.id : null, id]);
     return { closed: body.closed };
   }, account);
 }
@@ -162,7 +153,7 @@ async function correctionLog(db, query) {
     SELECT c.was_present, c.present, c.reason, c.changed_at, a.username
     FROM corrections c JOIN accounts a ON a.id = c.actor_id JOIN class_days d ON d.id = c.class_id
     WHERE d.subject_id = ? AND c.class_id = ? AND c.student_id = ? ORDER BY c.id DESC`,
-  [subjectId(query.subjectId), subjectId(query.classId), studentId(query.studentId)]);
+  [subjectId(query.subjectId), recordId(query.classId, 'Choose a class session.'), studentId(query.studentId)]);
   return rows;
 }
 
@@ -174,8 +165,7 @@ function correctionDetails(body) {
     throw new RequestError(400, 'Give a reason in 3–240 characters on one line.');
   }
   if (typeof body.present !== 'boolean' || !Number.isSafeInteger(body.revision) || body.revision < 0 ||
-      typeof body.date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(body.date) ||
-      !Number.isFinite(Date.parse(body.date)) || new Date(body.date).toISOString().slice(0,10) !== body.date) {
+      !validDate(body.date)) {
     throw new RequestError(400, 'Choose a valid class and attendance status.');
   }
   return { id, course, reason };
@@ -201,8 +191,8 @@ async function correct(db, account, body, now) {
   }, account);
 }
 
-async function overview(db, cohortId, {date, time}) {
-  const cohort = subjectId(cohortId);
+async function overview(db, selected, { date, time }) {
+  const cohort = cohortId(selected);
   const [[roster]] = await db.execute(`
     SELECT COUNT(*) AS students, COUNT(*) - COUNT(face_encoding) AS missingFaces
     FROM students WHERE cohort_id=?`, [cohort]);
@@ -213,7 +203,6 @@ async function overview(db, cohortId, {date, time}) {
     FROM subjects s LEFT JOIN accounts a ON a.id=s.teacher_id
     LEFT JOIN timetable t ON t.subject_id=s.id AND t.weekday_no=WEEKDAY(?) + 1
     WHERE s.cohort_id=? ORDER BY t.starts IS NULL, t.starts, s.name`, [date, date, cohort]);
-  // Reuse the report's effective marks, including manual corrections and the closed roster.
   const [closed] = await db.execute(`
     SELECT d.subject_id AS subjectId, d.date, COUNT(*) AS total, CAST(SUM(${effective}) AS UNSIGNED) AS present
     ${marks} JOIN subjects s ON s.id=d.subject_id

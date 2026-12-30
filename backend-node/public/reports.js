@@ -1,7 +1,6 @@
 import { calendarCells, remainingDates, standing, summarize } from './summary.mjs';
-import { el, node, formatDate, saveFile } from './ui.js';
-import { control } from './planning.js';
-import { csv } from './records.mjs';
+import { el, node, formatDate, saveFile, control } from './ui.js';
+import { csvFile } from './records.mjs';
 
 function attendanceMap(month, stats, personal) {
   const section = node('section', '', 'attendance-map');
@@ -103,7 +102,7 @@ function rosterBreakdown(entries, month, title, focusLow) {
   const download = control('Export list', () => {
     const rows = [['Subject and class', 'Month', 'Name', 'Roll number', 'Attended', 'Total', 'Rate', 'Consecutive classes needed']];
     for (const item of low) rows.push([title, month, item.name, item.roll_no, item.present, item.total, item.rateLabel, item.needed]);
-    saveFile(new Blob(['\ufeff', csv(rows)], { type: 'text/csv;charset=utf-8' }), 'below-75-' + month + '.csv');
+    saveFile(csvFile(rows), 'below-75-' + month + '.csv');
   });
   download.disabled = !low.length;
   function display(filtered) {

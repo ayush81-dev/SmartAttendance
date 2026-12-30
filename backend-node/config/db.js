@@ -14,6 +14,21 @@ function connect(env) {
   });
 }
 
+async function withTransaction(db, work) {
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await work(conn);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
 // The write path relies on these constraints even with concurrent requests.
 async function checkSchema(db) {
   const [indexes] = await db.query(`
@@ -40,4 +55,4 @@ async function checkSchema(db) {
   }
 }
 
-module.exports = { connect, checkSchema };
+module.exports = { connect, checkSchema, withTransaction };

@@ -1,5 +1,5 @@
-const { RequestError, studentId, studentDetails, subjectId } = require('./register');
-const { transaction } = require('./academics');
+const { RequestError, studentId, studentDetails, cohortId } = require('./register');
+const { withTransaction } = require('./config/db');
 
 async function requireStudent(db, id, course) {
   const [[row]] = await db.execute(
@@ -10,14 +10,14 @@ async function requireStudent(db, id, course) {
 }
 
 function selection(body) {
-  const from = subjectId(body.cohortId);
+  const from = cohortId(body.cohortId);
   if (!Array.isArray(body.students) || !body.students.length || body.students.length > 500) {
     throw new RequestError(400, 'Choose 1–500 students.');
   }
   const ids = body.students.map(row => studentId(row?.id));
   if (new Set(ids).size !== ids.length) throw new RequestError(400, 'Choose each student only once.');
   if (body.action === 'edit' && ids.length === 1) return { from, ids, edit: studentDetails(body) };
-  const to = subjectId(body.destination);
+  const to = cohortId(body.destination);
   if (from === to || !(body.action === 'promote' || (body.action === 'transfer' && ids.length === 1))) {
     throw new RequestError(400, 'Choose another class or a valid promotion.');
   }
@@ -34,7 +34,7 @@ function checkDestination(action, source, destination) {
 
 async function manageStudents(db, body, date) {
   const { from, to, ids, edit } = selection(body);
-  return transaction(db, async conn => {
+  return withTransaction(db, async conn => {
     if (to) {
       const [classes] = await conn.execute('SELECT * FROM cohorts WHERE id IN (?,?) ORDER BY id FOR UPDATE', [from,to]);
       checkDestination(body.action, classes.find(c => c.id === from), classes.find(c => c.id === to));

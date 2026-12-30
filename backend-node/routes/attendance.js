@@ -1,13 +1,13 @@
 const { Router } = require('express');
 const { adminOnly } = require('../auth');
 const { requireSubject, setClosed, recentClasses, latest, history, correctionLog, correct } = require('../classes');
-const { RequestError, subjectId } = require('../register');
+const { RequestError, cohortId } = require('../register');
 
 function attendanceRoutes({ db, clock }) {
   const router = Router();
 
   router.post('/class-status', async (req, res) => {
-    res.json(await setClosed(db, req.staff.id, clock().date, req.body, req.staff));
+    res.json(await setClosed(db, req.staff, clock().date, req.body));
   });
 
   router.post('/subjects', adminOnly, async (req, res) => {
@@ -16,7 +16,7 @@ function attendanceRoutes({ db, clock }) {
       throw new RequestError(400, 'Enter a subject name up to 80 characters.');
     }
     try {
-      const [result] = await db.execute('INSERT INTO subjects (name, cohort_id) VALUES (?, ?)', [name, subjectId(req.body.cohortId)]);
+      const [result] = await db.execute('INSERT INTO subjects (name, cohort_id) VALUES (?, ?)', [name, cohortId(req.body.cohortId)]);
       res.status(201).json({ id: result.insertId, name });
     } catch (error) {
       if (error.code === 'ER_DUP_ENTRY') throw new RequestError(409, 'That subject already exists.');

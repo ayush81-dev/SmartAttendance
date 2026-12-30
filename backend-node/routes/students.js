@@ -1,6 +1,6 @@
 const { Router } = require('express');
 const { adminOnly } = require('../auth');
-const { RequestError, studentDetails, studentId, subjectId } = require('../register');
+const { RequestError, studentDetails, studentId, cohortId } = require('../register');
 const { requireStudent } = require('../students');
 
 function studentRoutes({ db, face }) {
@@ -9,7 +9,7 @@ function studentRoutes({ db, face }) {
   router.post('/add-student', adminOnly, async (req, res) => {
     const { name, roll_no } = studentDetails(req.body || {});
     try {
-      const [result] = await db.execute('INSERT INTO students (name, roll_no, cohort_id) VALUES (?, ?, ?)', [name, roll_no, subjectId(req.body.cohortId)]);
+      const [result] = await db.execute('INSERT INTO students (name, roll_no, cohort_id) VALUES (?, ?, ?)', [name, roll_no, cohortId(req.body.cohortId)]);
       res.status(201).json({ studentId: result.insertId, name, roll_no });
     } catch (error) {
       if (error.code === 'ER_DUP_ENTRY') throw new RequestError(409, 'That roll number already exists.');
@@ -18,7 +18,7 @@ function studentRoutes({ db, face }) {
   });
 
   router.get('/students', async (req, res) => {
-    const cohort = subjectId(req.query.cohortId ?? 1);
+    const cohort = cohortId(req.query.cohortId ?? 1);
     if (req.staff.role === 'teacher') {
       const [[assigned]] = await db.execute('SELECT id FROM subjects WHERE teacher_id = ? AND cohort_id = ? LIMIT 1', [req.staff.id, cohort]);
       if (!assigned) throw new RequestError(403, 'Ask your administrator to assign a subject.');

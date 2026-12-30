@@ -29,3 +29,27 @@ export function saveFile(file, name) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
+
+export function control(text, handler, style = '') {
+  const button = node('button', text, style);
+  button.type = 'button';
+  button.onclick = handler;
+  return button;
+}
+
+export function notice(title, text, recovery) {
+  const dialog = el('notice');
+  const output = el('issued-code');
+  el('notice-title').textContent = title;
+  el('notice-note').textContent = text;
+  output.hidden = !recovery;
+  output.textContent = recovery?.code || '';
+  const timeout = recovery && setTimeout(() => dialog.close(), recovery.expiresInMinutes * 60_000);
+  dialog.addEventListener('close', () => {
+    clearTimeout(timeout);
+    output.textContent = '';
+    output.hidden = true;
+    el('notice-title').textContent = '';
+  }, { once: true });
+  dialog.showModal();
+}

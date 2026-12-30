@@ -7,12 +7,16 @@ class RequestError extends Error {
   }
 }
 
-function studentId(id) {
+function recordId(id, message) {
   if (!['string', 'number'].includes(typeof id) || !/^[1-9]\d{0,9}$/.test(id) || Number(id) > 4294967295) {
-    throw new RequestError(400, 'Invalid student ID.');
+    throw new RequestError(400, message);
   }
   return Number(id);
 }
+
+const studentId = value => recordId(value, 'Invalid student ID.');
+const subjectId = value => recordId(value, 'Choose a subject.');
+const cohortId = value => recordId(value, 'Choose a class.');
 
 function studentDetails({ name, roll_no }) {
   name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
@@ -36,13 +40,6 @@ function schoolClock(timeZone = 'Asia/Kolkata') {
     const { year, month, day, hour, minute, second } = parts;
     return { date: `${year}-${month}-${day}`, time: `${hour}:${minute}:${second}` };
   };
-}
-
-function subjectId(value) {
-  if (!['string', 'number'].includes(typeof value) || !/^[1-9]\d{0,9}$/.test(value) || Number(value) > 4294967295) {
-    throw new RequestError(400, 'Choose a subject.');
-  }
-  return Number(value);
 }
 
 // Every challenge belongs to a pass, its issuing session and one subject.
@@ -91,4 +88,4 @@ class Passes {
   }
 }
 
-module.exports = { Passes, RequestError, studentId, subjectId, studentDetails, schoolClock };
+module.exports = { Passes, RequestError, recordId, studentId, subjectId, cohortId, studentDetails, schoolClock };

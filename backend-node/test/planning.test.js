@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseSlot, checkAssignment } = require('../timetable');
+const { parseSlot, checkAssignment, changePlan } = require('../timetable');
 const { correctionDetails, withClass } = require('../classes');
 
 test('weekly slots have valid school days, clock times and room labels', () => {
@@ -32,4 +32,25 @@ test('teacher access requires a current assignment, including after the subject 
   };
   await assert.rejects(withClass({ getConnection: async () => conn }, 1, '2026-01-04',
     () => assert.fail('Assignment changed while waiting for lock'), teacher), { status: 403 });
+});
+
+test('a failed timetable replacement rolls back the deletion and releases the connection', async () => {
+  const events = [];
+  const conn = {
+    beginTransaction() { events.push('begin'); },
+    query: async () => [[{ id: 2, cohort_id: 1, teacher_id: 3 }]],
+    async execute(sql) {
+      if (sql.includes('SELECT subject_id')) return [[{ subject_id: 2 }]];
+      if (sql.includes('SELECT t.id')) return [[]];
+      if (sql.startsWith('DELETE')) return events.push('delete');
+      assert.match(sql, /^INSERT INTO timetable/);
+      throw new Error('Insert failed');
+    },
+    commit() { events.push('commit'); },
+    rollback() { events.push('rollback'); },
+    release() { events.push('release'); }
+  };
+  const body = { action: 'save', subjectId: 2, id: 4, weekday_no: 2, starts: '09:00', ends: '10:00', room: '' };
+  await assert.rejects(changePlan({ getConnection: async () => conn }, body), /Insert failed/);
+  assert.deepEqual(events, ['begin', 'delete', 'rollback', 'release']);
 });

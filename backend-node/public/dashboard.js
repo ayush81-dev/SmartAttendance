@@ -1,31 +1,6 @@
-import { el, node, icon, formatDate, saveFile } from './ui.js';
-import { edit, input, field, control } from './planning.js';
+import { el, node, icon, formatDate, saveFile, control, notice } from './ui.js';
+import { edit, input, field, secretField } from './forms.js';
 import { request } from './api.js';
-
-export function notice(title, text, recovery) {
-  const dialog = el('notice');
-  const output = el('issued-code');
-  el('notice-title').textContent = title;
-  el('notice-note').textContent = text;
-  output.hidden = !recovery;
-  output.textContent = recovery?.code || '';
-  const timeout = recovery && setTimeout(() => dialog.close(), recovery.expiresInMinutes * 60_000);
-  dialog.addEventListener('close', () => {
-    clearTimeout(timeout);
-    output.textContent = '';
-    output.hidden = true;
-    el('notice-title').textContent = '';
-  }, { once: true });
-  dialog.showModal();
-}
-
-function secretField(autocomplete, minLength) {
-  const box = input('password', '', 128);
-  box.autocomplete = autocomplete;
-  box.minLength = minLength;
-  box.required = true;
-  return box;
-}
 
 function adminTool(kind, sample) {
   const backup = kind === 'backup';
