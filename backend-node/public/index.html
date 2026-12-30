@@ -10,7 +10,7 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header>
+  <header hidden>
     <div class="wrap top">
       <a class="brand" href="#today"><img src="mark.svg" alt="" width="35" height="35">SmartAttendance</a>
       <nav aria-label="Main">
@@ -18,14 +18,21 @@
         <a href="#students"><svg><use href="icons.svg#people"/></svg>Students</a>
         <a href="#history"><svg><use href="icons.svg#history"/></svg>History</a>
       </nav>
-      <span class="date"><svg><use href="icons.svg#date"/></svg><time id="today"></time></span>
+      <div class="account"><span id="staff"></span><button id="logout">Sign out</button></div>
     </div>
   </header>
-  <main class="wrap">
+  <p class="wrap" id="startup" role="status">Opening register…</p>
+  <main class="wrap" hidden>
+    <div class="course">
+      <label for="subject">Subject</label>
+      <select id="subject"></select>
+      <button id="new-subject" hidden>New subject</button>
+      <span class="date"><svg><use href="icons.svg#date"/></svg><time id="today"></time></span>
+    </div>
     <div class="heading">
       <h1 id="title">Daily register</h1>
       <div class="actions">
-        <button id="add"><svg><use href="icons.svg#plus"/></svg>Add student</button>
+        <button id="add" hidden><svg><use href="icons.svg#plus"/></svg>Add student</button>
         <button id="scan" class="primary"><svg><use href="icons.svg#scan"/></svg>Scan QR</button>
       </div>
     </div>
@@ -79,6 +86,18 @@
     <video id="camera" muted playsinline autoplay hidden></video>
     <p role="status" id="feedback"></p>
     <button class="primary" id="action" hidden></button>
+  </dialog>
+  <dialog id="subject-dialog" aria-labelledby="new-title">
+    <div class="dialog-head">
+      <h2 id="new-title">New subject</h2>
+      <button id="dismiss" aria-label="Close"><svg><use href="icons.svg#close"/></svg></button>
+    </div>
+    <p>All students in this class share the same roster.</p>
+    <form id="course-form">
+      <label>Subject name<input name="name" required maxlength="80" autocomplete="off"></label>
+      <p id="course-error" class="error" role="alert" hidden></p>
+      <button class="primary">Create subject</button>
+    </form>
   </dialog>
   <div role="status" id="toast" hidden></div>
 </body>

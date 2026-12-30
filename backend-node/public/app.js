@@ -14,6 +14,8 @@ const views = {
 const pageSize = 10;
 let view, records = [], filtered = [], page = 0, sequence = 0;
 const checkIn = setupCheckIn(load);
+const subject = el('subject');
+let admin = false;
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -68,7 +70,8 @@ async function load() {
   el('empty').textContent = 'Loading records…';
   records = [];
   try {
-    const data = await request(views[view].path);
+    const suffix = view === 'students' ? '' : '?subjectId=' + subject.value;
+    const data = await request(views[view].path + suffix);
     if (current !== sequence) return;
     const list = view === 'today' ? data.rows : data;
     records = list.map(row => {
@@ -114,8 +117,8 @@ function person(row) {
 
 function action(row) {
   const cell = node('td', '', 'action');
-  if (view === 'today' && row.positive) {
-    cell.textContent = '—';
+  if ((!admin && !row.registered) || (view === 'today' && row.positive)) {
+    cell.textContent = !row.registered ? 'Ask admin' : '—';
     return cell;
   }
   const button = node('button', row.registered ? 'QR pass' : 'Register face');
@@ -156,7 +159,7 @@ function render() {
   el('empty').hidden = !!size;
   el('empty').textContent = records.length ? 'No matches. Try another name or clear the filters.'
     : view === 'history' ? 'Check-ins will appear here once attendance is marked.'
-    : 'Add your first student to start taking attendance.';
+    : admin ? 'Add your first student to start taking attendance.' : 'Ask an administrator to add students.';
   el('count').textContent = size ? `${start + 1}–${start + range.length} of ${size}` : '0 records';
   el('export').disabled = !size;
   el('prev').disabled = page === 0;
@@ -164,15 +167,19 @@ function render() {
 }
 
 function download() {
+  const course = subject.selectedOptions[0].text;
   const rows = filtered.map(row => view === 'students'
     ? [row.name, row.roll_no, row.state]
-    : [row.name, row.roll_no, row.state, row.time, row.date || el('today').dateTime]);
+    : [course, row.name, row.roll_no, row.state, row.time, row.date || el('today').dateTime]);
   const headings = ['Student', 'Roll number', view === 'students' ? 'Face registration' : 'Status'];
-  if (view !== 'students') headings.push('Check-in', 'Date');
+  if (view !== 'students') {
+    headings.unshift('Subject');
+    headings.push('Check-in', 'Date');
+  }
   const file = new Blob(['\ufeff', csv([headings, ...rows])], { type: 'text/csv;charset=utf-8' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);
-  link.download = `${view}-${el('day').value || el('today').dateTime || 'register'}.csv`;
+  link.download = `${view}-${view === 'students' ? '' : 'subject-' + subject.value + '-'}${el('day').value || el('today').dateTime || 'register'}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -184,5 +191,69 @@ el('next').onclick = () => { page++; render(); };
 for (const field of ['search', 'filter', 'day']) {
   el(field).oninput = () => { page = 0; render(); };
 }
-window.addEventListener('hashchange', navigate);
-navigate();
+const accountEvents = new BroadcastChannel('register-account');
+accountEvents.onmessage = () => location.reload();
+el('logout').onclick = async () => {
+  try {
+    await request('/logout', {});
+    accountEvents.postMessage('logout');
+    location.replace('/login.html');
+  } catch (error) {
+    el('error').hidden = false;
+    el('error').textContent = error.message;
+  }
+};
+
+function selectSubject() {
+  sessionStorage.setItem('subject', subject.value);
+  navigate();
+}
+subject.onchange = selectSubject;
+const courseDialog = el('subject-dialog');
+el('new-subject').onclick = () => {
+  el('course-form').reset();
+  el('course-error').hidden = true;
+  courseDialog.showModal();
+};
+el('dismiss').onclick = () => courseDialog.close();
+el('course-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector('button');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  try {
+    const result = await request('/subjects', Object.fromEntries(new FormData(form)));
+    subject.add(new Option(result.name, result.id));
+    subject.value = result.id;
+    courseDialog.close();
+    selectSubject();
+  } catch (error) {
+    el('course-error').textContent = error.message;
+    el('course-error').hidden = false;
+  } finally {
+    submit.disabled = false;
+  }
+};
+
+async function start() {
+  try {
+    const session = await request('/session');
+    admin = session.role === 'admin';
+    el('staff').textContent = session.username + ' · ' + (admin ? 'Admin' : 'Teacher');
+    el('add').hidden = el('new-subject').hidden = !admin;
+    subject.replaceChildren(...session.subjects.map(row => new Option(row.name, row.id)));
+    const last = sessionStorage.getItem('subject');
+    if (session.subjects.some(row => String(row.id) === last)) subject.value = last;
+    el('today').dateTime = session.date;
+    el('today').textContent = formatDate(session.date, true);
+    el('startup').hidden = true;
+    document.querySelector('header').hidden = document.querySelector('main').hidden = false;
+    window.addEventListener('hashchange', navigate);
+    navigate();
+  } catch (error) {
+    el('startup').textContent = error.message;
+  }
+}
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+start();

@@ -1,7 +1,9 @@
 const { RequestError } = require('./register');
 
 async function callFaceService(path, payload) {
-  if (typeof payload.image !== 'string' || !payload.image.startsWith('data:image/jpeg;base64,')) {
+  const images = path === 'encode' ? [payload.image] : payload.frames;
+  if (!Array.isArray(images) || images.length !== (path === 'encode' ? 1 : 3) ||
+      images.some(image => typeof image !== 'string' || !image.startsWith('data:image/jpeg;base64,'))) {
     throw new RequestError(400, 'Capture a camera frame first.');
   }
   let result, response;
@@ -31,8 +33,9 @@ async function enroll(image) {
   return JSON.stringify(encoding);
 }
 
-async function verify(image, stored) {
-  const result = await callFaceService('verify-face', { image, encoding: JSON.parse(stored) });
+async function verify(frames, stored, actions) {
+  const result = await callFaceService('verify-face', { frames, actions, encoding: JSON.parse(stored) });
+  if (result.live !== true) throw new RequestError(422, 'Movement check failed. Repeat the camera check.');
   if (result.match !== true) throw new RequestError(422, 'Face did not match. Try again in good light.');
 }
 

@@ -21,7 +21,11 @@ async function checkSchema(db) {
     FROM information_schema.STATISTICS
     WHERE TABLE_SCHEMA = DATABASE() AND NON_UNIQUE = 0 AND SUB_PART IS NULL
     GROUP BY TABLE_NAME, INDEX_NAME`);
-  for (const [table, columns] of [['students', 'roll_no'], ['attendance', 'date,student_id']]) {
+  if (indexes.some(row => row.tbl === 'attendance' && row.cols === 'date,student_id')) {
+    throw new Error('The previous daily index still exists. See README upgrade steps.');
+  }
+  for (const [table, columns] of [['students', 'roll_no'], ['attendance', 'date,student_id,subject_id'],
+    ['staff', 'username'], ['subjects', 'name']]) {
     if (!indexes.some(row => row.tbl === table && row.cols === columns)) {
       throw new Error(`Missing unique index on ${table} (${columns}). See README setup.`);
     }

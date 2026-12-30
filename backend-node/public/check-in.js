@@ -2,6 +2,7 @@ import { request } from './api.js';
 
 const el = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
+const subject = el('subject');
 const video = el('camera');
 const action = el('action');
 const form = el('details');
@@ -19,6 +20,7 @@ function stopCamera() {
 }
 
 function feedback(message, error = false) {
+  el('feedback').classList.remove('prompt');
   el('feedback').textContent = message;
   el('feedback').classList.toggle('error', error);
 }
@@ -88,10 +90,10 @@ function frame() {
 }
 
 async function pass(row) {
-  const current = open('QR pass', row.name + ' · ' + row.roll_no);
+  const current = open('QR pass', row.name + ' · ' + row.roll_no + ' · ' + subject.selectedOptions[0].text);
   feedback('Generating a five-minute pass…');
   try {
-    const result = await request('/generate-qr/' + row.id, {});
+    const result = await request('/generate-qr/' + row.id, { subjectId: subject.value });
     if (session !== current) return;
     el('pass').src = result.qrCode;
     el('pass').hidden = false;
@@ -130,20 +132,68 @@ export function setupCheckIn(refresh) {
         : '. Only this student should be in the frame.'));
     button('Start camera', async () => {
       if (!await startCamera('user')) return;
-      button(registering ? 'Capture & register' : 'Verify & check in', async () => {
+      if (!registering) {
+        cameraCheck(current, token);
+        return;
+      }
+      button('Capture & register', async () => {
         const image = frame().toDataURL('image/jpeg', 0.9);
         feedback('Checking capture…');
-        const result = registering
-          ? await request('/register-face', { studentId: row.id, image })
-          : await request('/mark-attendance', { token, image });
+        await request('/register-face', { studentId: row.id, image });
         if (session !== current) return refresh();
-        done(registering ? row.name + ' · Face registered' : result.name + ' checked in at ' + result.time.slice(0, 5));
+        done(row.name + ' · Face registered');
       });
     });
   }
 
+  function cameraCheck(current, token) {
+    const prompts = {
+      neutral: 'Face forward, eyes open and lips together.',
+      eyes: 'Close both eyes. Keep your lips together.',
+      mouth: 'Open your mouth and keep your eyes open.'
+    };
+    const pass = { token, subjectId: subject.value };
+    feedback('The operator captures each pose. Complete all three within 45 seconds.');
+    button('Begin camera check', async () => {
+      const challenge = await request('/challenge', pass);
+      if (session !== current) return;
+      const frames = [];
+      const steps = ['neutral', ...challenge.actions];
+
+      function showStep() {
+        const index = frames.length;
+        feedback(prompts[steps[index]]);
+        el('feedback').classList.add('prompt');
+        button('Capture ' + (index + 1) + ' of 3', async () => {
+          frames.push(frame().toDataURL('image/jpeg', 0.85));
+          if (frames.length < steps.length) return showStep();
+          clearTimeout(timer);
+          feedback('Checking identity and movement…');
+          try {
+            const result = await request('/mark-attendance', { ...pass, challengeId: challenge.id, frames });
+            if (session !== current) return refresh();
+            done(result.name + ' checked in at ' + result.time.slice(0, 5));
+          } catch (error) {
+            if (session === current) cameraCheck(current, token);
+            throw error;
+          } finally {
+            frames.length = 0;
+          }
+        });
+      }
+
+      timer = setTimeout(() => {
+        frames.length = 0;
+        if (session !== current) return;
+        cameraCheck(current, token);
+        feedback('Check expired. Begin again or scan a new pass.', true);
+      }, Math.max(0, challenge.until - Date.now()));
+      showStep();
+    });
+  }
+
   function scan() {
-    const current = open('Scan QR pass', 'Hold a student’s QR pass in front of the camera.');
+    const current = open('Scan QR pass', subject.selectedOptions[0].text + ' · Hold the QR pass in front of the camera.');
     button('Start scanner', async () => {
       if (!window.jsQR) throw new Error('QR reader unavailable. Check the Node installation.');
       if (current !== session || !await startCamera('environment')) return;
@@ -160,7 +210,7 @@ export function setupCheckIn(refresh) {
           }
           stopCamera();
           feedback('Checking pass…');
-          const row = await request('/resolve-qr', { token: code.data });
+          const row = await request('/resolve-qr', { token: code.data, subjectId: subject.value });
           if (session === current) faceCamera(row, code.data);
         } catch (error) {
           if (session !== current) return;

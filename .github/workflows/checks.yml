@@ -35,6 +35,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test
+      - run: node checks/upgrade.cjs
       - run: MYSQL_PWD="$DB_PASSWORD" mysql -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" < schema.sql
       - run: npm install --no-save --ignore-scripts playwright-core@1.58.2
       - run: node checks/browser.cjs

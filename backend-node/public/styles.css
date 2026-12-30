@@ -154,3 +154,43 @@ video { width: 100%; background: #15221f; max-height: 40vh }
   #export svg { display: none }
   .rate span { font-size: 11px }
 }
+
+/* Staff sign-in and subject selection */
+.signin { min-height: 100dvh; display: grid; place-items: center; padding: 20px }
+.signin main { width: min(820px, 100%); display: grid; grid-template-columns: .93fr 1.07fr; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: white; box-shadow: 0 10px 42px #1633280a }
+.identity { color: white; padding: 44px 32px; background: var(--green) url("campus.svg") right bottom / 115% auto no-repeat }
+.identity .brand { display: flex; gap: 11px; align-items: center; font-size: 22px }
+.identity img { border: 1px solid #8ab7a1; border-radius: 11px }
+.identity p { color: var(--accent); margin: 8px 0 0 50px }
+#login { padding: 45px 38px }
+#login h1 { font-size: 30px }
+#login h1 + p, #subject-dialog > p { margin: 6px 0 25px; color: var(--muted) }
+#login button { width: 100%; margin-top: 9px; height: 45px; font-size: 15px }
+.account, .course { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px }
+.account span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.account button, .course button, .course select { height: 36px; color: var(--ink) }
+.course { margin-top: 26px; flex-wrap: wrap }
+.course select { max-width: min(360px, 65%) }
+.course .date { margin-left: auto }
+.heading { margin-top: 20px }
+#startup { margin-top: 30px; text-align: center }
+#subject-dialog > p { margin-top: 13px }
+#feedback.prompt:not(:empty) { font-size: 17px; font-weight: 600; text-align: center; color: var(--green) }
+@media (max-width: 960px) {
+  .account span { max-width: 95px }
+}
+@media (max-width: 710px) {
+  .signin main { display: block; max-width: 425px }
+  .identity { padding: 24px; background-size: 42% auto }
+  .identity .brand { font-size: 18px }
+  .identity p { font-size: 12px }
+  #login { padding: 26px 24px }
+  .course { gap: 7px }
+  .course .date { width: 100%; margin-top: 3px }
+  .course select { flex: 1; max-width: 100% }
+}
+@media (max-width: 465px) {
+  .account span { display: none }
+  .course button { padding-inline: 8px }
+  .identity { background-size: 32% auto }
+}

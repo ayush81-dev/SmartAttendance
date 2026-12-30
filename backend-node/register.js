@@ -1,4 +1,4 @@
-const { randomBytes } = require('node:crypto');
+const { randomBytes, randomInt } = require('node:crypto');
 
 class RequestError extends Error {
   constructor(status, message) {
@@ -38,33 +38,57 @@ function schoolClock(timeZone = 'Asia/Kolkata') {
   };
 }
 
-// A single classroom server holds one active pass per student. Restarting invalidates all passes.
+function subjectId(value) {
+  if (!['string', 'number'].includes(typeof value) || !/^[1-9]\d{0,9}$/.test(value) || Number(value) > 4294967295) {
+    throw new RequestError(400, 'Choose a subject.');
+  }
+  return Number(value);
+}
+
+// Every challenge belongs to a pass, its issuing session and one subject.
 class Passes {
   #active = new Map();
 
-  issue(id, now = Date.now()) {
+  issue(id, subject, session, now = Date.now()) {
     const expiresAt = now + 5 * 60_000;
     const token = randomBytes(24).toString('base64url');
     for (const [key, entry] of this.#active) {
-      if (entry.id === id || entry.expiresAt <= now) this.#active.delete(key);
+      if (entry.expiresAt <= now || (entry.id === id && entry.subject === subject && entry.session === session)) {
+        this.#active.delete(key);
+      }
     }
-    this.#active.set(token, { id, expiresAt });
+    this.#active.set(token, { id, subject, session, expiresAt });
     return { token, expiresAt };
   }
 
-  resolve(token, now = Date.now()) {
+  resolve(token, subject, session, now = Date.now()) {
     const pass = this.#active.get(token);
-    if (!pass || now >= pass.expiresAt) {
-      this.#active.delete(token);
-      throw new RequestError(400, 'Pass expired or invalid. Generate a new QR code.');
+    if (!pass || now >= pass.expiresAt || pass.subject !== subject || pass.session !== session) {
+      throw new RequestError(400, 'Invalid pass. Check the subject or generate a new QR code.');
     }
-    return pass.id;
+    return pass;
   }
 
-  consume(token) {
-    this.resolve(token);
+  challenge(pass, now = Date.now()) {
+    const actions = randomInt(2) ? ['eyes', 'mouth'] : ['mouth', 'eyes'];
+    pass.challenge = { id: randomBytes(18).toString('base64url'), actions,
+      until: Math.min(pass.expiresAt, now + 45_000) };
+    return pass.challenge;
+  }
+
+  take(pass, challengeId, now = Date.now()) {
+    const challenge = pass.challenge;
+    if (!challenge || challenge.id !== challengeId || challenge.until <= now) {
+      throw new RequestError(400, 'Start a fresh camera check.');
+    }
+    delete pass.challenge;
+    return challenge.actions;
+  }
+
+  consume(token, pass) {
+    this.resolve(token, pass.subject, pass.session);
     this.#active.delete(token);
   }
 }
 
-module.exports = { Passes, RequestError, studentId, studentDetails, schoolClock };
+module.exports = { Passes, RequestError, studentId, subjectId, studentDetails, schoolClock };

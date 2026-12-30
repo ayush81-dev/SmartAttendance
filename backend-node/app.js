@@ -1,9 +1,10 @@
 const path = require('node:path');
 const express = require('express');
 const QRCode = require('qrcode');
-const { Passes, RequestError, studentId, studentDetails } = require('./register');
+const { installSessions, adminOnly } = require('./auth');
+const { Passes, RequestError, studentId, subjectId, studentDetails } = require('./register');
 
-function createApp({ db, clock, face = require('./face'), passes = new Passes() }) {
+function createApp({ db, clock, face = require('./face'), passes = new Passes(), sessions = installSessions }) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -21,9 +22,37 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes() 
     }
     next();
   });
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '4mb' }));
   app.use(express.static(path.join(__dirname, 'public')));
   app.get('/vendor/jsQR.js', (req, res) => res.sendFile(require.resolve('jsqr')));
+
+  sessions(app, db);
+
+  app.get('/session', async (req, res) => {
+    const [subjects] = await db.query('SELECT id, name FROM subjects ORDER BY id');
+    res.json({ username: req.staff.username, role: req.staff.role, subjects, date: clock().date });
+  });
+
+  app.post('/subjects', adminOnly, async (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
+    if (!name || name.length > 80 || /\p{Cc}/u.test(name)) {
+      throw new RequestError(400, 'Enter a subject name up to 80 characters.');
+    }
+    try {
+      const [result] = await db.execute('INSERT INTO subjects (name) VALUES (?)', [name]);
+      res.status(201).json({ id: result.insertId, name });
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') throw new RequestError(409, 'That subject already exists.');
+      throw error;
+    }
+  });
+
+  async function subject(value) {
+    const id = subjectId(value);
+    const [[row]] = await db.execute('SELECT id FROM subjects WHERE id = ?', [id]);
+    if (!row) throw new RequestError(404, 'Subject not found.');
+    return id;
+  }
 
   async function student(id) {
     const [[row]] = await db.execute(
@@ -32,7 +61,7 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes() 
     return row;
   }
 
-  app.post('/add-student', async (req, res) => {
+  app.post('/add-student', adminOnly, async (req, res) => {
     const { name, roll_no } = studentDetails(req.body || {});
     try {
       const [result] = await db.execute('INSERT INTO students (name, roll_no) VALUES (?, ?)', [name, roll_no]);
@@ -52,23 +81,25 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes() 
 
   app.get('/register', async (req, res) => {
     const { date } = clock();
+    const course = await subject(req.query.subjectId);
     const [rows] = await db.execute(`
       SELECT s.id, s.name, s.roll_no, s.face_encoding IS NOT NULL AS registered,
              a.time, COALESCE(a.status, 'pending') AS status
-      FROM students s LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ?
-      ORDER BY a.time DESC, s.name, s.id`, [date]);
+      FROM students s LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ?
+      ORDER BY a.time DESC, s.name, s.id`, [date, course]);
     res.json({ date, rows });
   });
 
   app.get('/attendance', async (req, res) => {
-    const [rows] = await db.query(`
+    const course = await subject(req.query.subjectId);
+    const [rows] = await db.execute(`
       SELECT a.id, s.name, s.roll_no, a.date, a.time, a.qr_verified, a.face_verified, a.status
       FROM attendance a JOIN students s ON a.student_id = s.id
-      ORDER BY a.date DESC, a.time DESC, a.id DESC`);
+      WHERE a.subject_id = ? ORDER BY a.date DESC, a.time DESC, a.id DESC`, [course]);
     res.json(rows);
   });
 
-  app.post('/register-face', async (req, res) => {
+  app.post('/register-face', adminOnly, async (req, res) => {
     const id = studentId(req.body?.studentId);
     const row = await student(id);
     const conflict = new RequestError(409, 'This student already has a registered face.');
@@ -83,35 +114,46 @@ function createApp({ db, clock, face = require('./face'), passes = new Passes() 
   app.post('/generate-qr/:studentId', async (req, res) => {
     const row = await student(studentId(req.params.studentId));
     if (!row.face_encoding) throw new RequestError(409, 'Register the student’s face first.');
-    const pass = passes.issue(row.id);
+    const pass = passes.issue(row.id, await subject(req.body?.subjectId), req.sessionKey);
     const qrCode = await QRCode.toDataURL(pass.token, { width: 320, margin: 4 });
     res.json({ qrCode, expiresAt: pass.expiresAt });
   });
 
+  function scannedPass(req) {
+    return passes.resolve(req.body?.token, subjectId(req.body?.subjectId), req.sessionKey);
+  }
+
+  app.post('/challenge', (req, res) => {
+    res.json(passes.challenge(scannedPass(req)));
+  });
+
   app.post('/resolve-qr', async (req, res) => {
-    const { name, roll_no } = await student(passes.resolve(req.body?.token));
+    const { name, roll_no } = await student(scannedPass(req).id);
     res.json({ name, roll_no });
   });
 
   app.post('/mark-attendance', async (req, res) => {
-    const { token, image } = req.body || {};
-    const id = passes.resolve(token);
+    const { token, frames, challengeId } = req.body || {};
+    const pass = scannedPass(req);
+    const { id } = pass;
+    const actions = passes.take(pass, challengeId);
     const row = await student(id);
     if (!row.face_encoding) throw new RequestError(409, 'Register the student’s face first.');
-    await face.verify(image, row.face_encoding);
+    await face.verify(frames, row.face_encoding, actions);
     // Recheck after inference, which can overlap another scan, expiry or pass replacement.
-    passes.consume(token);
+    passes.consume(token, pass);
     const { date, time } = clock();
     try {
       await db.execute(`
-        INSERT INTO attendance (student_id, date, time, qr_verified, face_verified, status)
-        VALUES (?, ?, ?, 1, 1, 'present')`, [id, date, time]);
+        INSERT INTO attendance (student_id, subject_id, recorded_by, date, time, qr_verified, face_verified, status)
+        VALUES (?, ?, ?, ?, ?, 1, 1, 'present')`, [id, pass.subject, req.staff.id, date, time]);
     } catch (error) {
       if (error.code !== 'ER_DUP_ENTRY') throw error;
       // The old client could leave an incomplete record. Only that record can be upgraded.
       const [result] = await db.execute(`
-        UPDATE attendance SET time = ?, qr_verified = 1, face_verified = 1, status = 'present'
-        WHERE student_id = ? AND date = ? AND status = 'incomplete'`, [time, id, date]);
+        UPDATE attendance SET time = ?, recorded_by = ?, qr_verified = 1, face_verified = 1, status = 'present'
+        WHERE student_id = ? AND subject_id = ? AND date = ? AND status = 'incomplete'`,
+        [time, req.staff.id, id, pass.subject, date]);
       if (!result.affectedRows) throw new RequestError(409, 'Already checked in today.');
     }
     res.json({ name: row.name, roll_no: row.roll_no, date, time, status: 'present' });

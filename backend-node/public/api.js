@@ -11,6 +11,9 @@ export async function request(path, data) {
   } catch {
     throw new Error('Cannot reach the register. Check the server and retry.');
   }
+  if (response.status === 401 && path !== '/login') {
+    location.replace('/login.html');
+  }
   if (!response.ok) throw new Error(result.error || 'Request failed. Try again.');
   return result;
 }
