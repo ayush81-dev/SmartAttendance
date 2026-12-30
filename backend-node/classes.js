@@ -1,5 +1,6 @@
 const { RequestError, subjectId, studentId } = require('./register');
 
+const { validDate } = require('./academics');
 const { checkAssignment } = require('./timetable');
 
 // Lock just the chosen subject. Camera inference happens before taking this lock.
@@ -43,7 +44,8 @@ async function setClosed(db, actor, date, body, account) {
       // Freeze exactly the student IDs seen by this transaction, even if enrollment races the close.
       const [roster] = await conn.execute(`
         SELECT s.id, a.id IS NOT NULL AS present FROM students s LEFT JOIN attendance a
-        ON s.id = a.student_id AND a.subject_id = ? AND a.date = ? AND a.status = 'present'`, [subject, date]);
+        ON s.id = a.student_id AND a.subject_id = ? AND a.date = ? AND a.status = 'present'
+        WHERE s.cohort_id = (SELECT cohort_id FROM subjects WHERE id = ?)`, [subject, date, subject]);
       const present = roster.filter(row => row.present).length;
       if (!roster.length || roster.length !== body.total || present !== body.present) {
         throw new RequestError(409, 'The roster changed. Refresh and review the new counts.');
@@ -90,19 +92,25 @@ function monthRange(month) {
   return [month + '-01', new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 10)];
 }
 
-async function report(db, account, query) {
-  const [start, end] = monthRange(query.month);
+async function report(db, account, query, exam = false) {
+  const [start, end] = exam ? [query.start || '2000-01-01', query.end] : monthRange(query.month);
+  if (exam && (!validDate(start) || !validDate(end) || start > end)) {
+    throw new RequestError(400, 'Choose a valid attendance period.');
+  }
+  const leave = exam ? `, EXISTS (SELECT 1 FROM leave_requests l
+    WHERE l.student_id=m.student_id AND l.subject_id=d.subject_id
+    AND l.status='approved' AND d.date BETWEEN l.starts AND l.ends) AS excused` : '';
   const personal = account.role === 'student';
   const field = personal ? 'd.subject_id' : 'm.student_id';
   const scope = personal ? 'm.student_id = ?' : 'd.subject_id = ?';
   const key = personal ? account.student_id : subjectId(query.subjectId);
   const [rows] = await db.execute(`
-    SELECT ${field} AS id, d.date, a.time, c.id IS NOT NULL AS corrected, ${effective} AS present ${marks}
-    WHERE d.closed_by IS NOT NULL AND d.date >= ? AND d.date < ? AND ${scope}
+    SELECT ${field} AS id, d.date, a.time, c.id IS NOT NULL AS corrected, ${effective} AS present ${leave} ${marks}
+    WHERE d.closed_by IS NOT NULL AND d.date >= ? AND d.date ${exam ? '<=' : '<'} ? AND ${scope}
     ORDER BY d.date, id`, [start, end, key]);
   const [labels] = await db.query(personal
-    ? 'SELECT id, name FROM subjects ORDER BY name'
-    : 'SELECT id, name, roll_no FROM students ORDER BY name, id');
+    ? 'SELECT id, name FROM subjects WHERE cohort_id=(SELECT cohort_id FROM students WHERE id=?) ORDER BY name'
+    : 'SELECT id, name, roll_no FROM students WHERE cohort_id=(SELECT cohort_id FROM subjects WHERE id=?) ORDER BY name, id', [key]);
   return { rows, labels };
 }
 
@@ -166,4 +174,25 @@ async function correct(db, account, body, now) {
   }, account);
 }
 
-module.exports = { withClass, setClosed, recentClasses, monthRange, report, latest, history, correctionLog, correctionDetails, correct };
+async function overview(db, cohortId, {date, time}) {
+  const cohort = subjectId(cohortId);
+  const [[roster]] = await db.execute(`
+    SELECT COUNT(*) AS students, COUNT(*) - COUNT(face_encoding) AS missingFaces
+    FROM students WHERE cohort_id=?`, [cohort]);
+  const [courses] = await db.execute(`
+    SELECT s.id, s.name, a.username AS teacher, LEFT(t.starts,5) AS starts, LEFT(t.ends,5) AS ends, t.room,
+      (SELECT COUNT(*) FROM leave_requests l WHERE l.subject_id=s.id AND l.status='pending') AS pending,
+      (SELECT COUNT(*) FROM attendance x WHERE x.subject_id=s.id AND x.date=? AND x.status='present') AS checkins
+    FROM subjects s LEFT JOIN accounts a ON a.id=s.teacher_id
+    LEFT JOIN timetable t ON t.subject_id=s.id AND t.weekday_no=WEEKDAY(?) + 1
+    WHERE s.cohort_id=? ORDER BY t.starts IS NULL, t.starts, s.name`, [date, date, cohort]);
+  // Reuse the report's effective marks, including manual corrections and the closed roster.
+  const [closed] = await db.execute(`
+    SELECT d.subject_id AS subjectId, d.date, COUNT(*) AS total, CAST(SUM(${effective}) AS UNSIGNED) AS present
+    ${marks} JOIN subjects s ON s.id=d.subject_id
+    WHERE s.cohort_id=? AND d.closed_by IS NOT NULL AND d.date BETWEEN DATE_SUB(?,INTERVAL 6 DAY) AND ?
+    GROUP BY d.subject_id, d.date ORDER BY d.date`, [cohort,date,date]);
+  return { ...roster, courses, closed, date, time };
+}
+
+module.exports = { overview, withClass, setClosed, recentClasses, monthRange, report, latest, history, correctionLog, correctionDetails, correct };

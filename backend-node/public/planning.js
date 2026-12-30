@@ -3,27 +3,27 @@ import { el, node, formatDate } from './ui.js';
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-function control(text, handler, style = '') {
+export function control(text, handler, style = '') {
   const button = node('button', text, style);
   button.type = 'button';
   button.onclick = handler;
   return button;
 }
 
-function field(label, input) {
+export function field(label, input) {
   const wrapper = node('label', label);
   wrapper.append(input);
   return wrapper;
 }
 
-function pick(options, value) {
+export function pick(options, value) {
   const select = node('select');
   for (const [id, label] of options) select.add(new Option(label, id));
   if (value != null) select.value = value;
   return select;
 }
 
-function input(type, value, max) {
+export function input(type, value, max) {
   const box = node('input');
   box.type = type;
   box.value = value;
@@ -32,7 +32,7 @@ function input(type, value, max) {
   return box;
 }
 
-function edit({ title, context, fields, submit, save, reload }) {
+export function edit({ title, context, fields, submit, save, reload }) {
   const dialog = el('editor');
   const button = el('submit-edit');
   const error = el('edit-error');

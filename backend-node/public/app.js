@@ -3,9 +3,15 @@ import { filterRecords, csv } from './records.mjs';
 import { setupCheckIn } from './check-in.js';
 import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { showReport } from './reports.js';
-import { showPlan, reviewMark } from './planning.js';
+import { showPlan, reviewMark, edit, field, input, pick } from './planning.js';
+import { importRoster } from './roster-import.js';
+import { showClassHeading, showDashboard } from './dashboard.js';
+import { showLeaves, showEligibility } from './academics.js';
 
 const views = {
+  overview: { title: 'Overview', path: '/admin/overview' },
+  leave: { title: 'Leave requests', path: '/leave' },
+  eligibility: { title: 'Exam eligibility', path: '/eligibility' },
   timetable: { title: 'Timetable', path: '/timetable' },
   today: { title: 'Daily register', path: '/register' },
   students: { title: 'Students', path: '/students' },
@@ -14,7 +20,9 @@ const views = {
 };
 const pageSize = 10;
 const subject = el('subject');
+const cohort = el('cohort');
 const checkIn = setupCheckIn(load);
+let nextFilter = '';
 let view, profile, personal, admin, register, records = [], filtered = [], page = 0, sequence = 0, status = '';
 const courseName = () => subject.selectedOptions[0]?.text || '';
 
@@ -32,25 +40,64 @@ function showSubjects() {
   el('course-list').replaceChildren(...buttons);
 }
 
+const moreMenu = el('more-menu');
+moreMenu.querySelector('button').onclick = () => moreMenu.close();
+el('more-links').onclick = event => {
+  if (event.target.closest('a')) moreMenu.close();
+};
+const narrowScreen = matchMedia('(max-width: 760px)');
+narrowScreen.addEventListener('change', () => moreMenu.close());
+
+function setupNavigation() {
+  const nav = el('navigation');
+  nav.classList.toggle('personal', personal);
+  if (personal) return;
+  // Keep the first four destinations within thumb reach, in desktop order.
+  const links = Array.from(nav.querySelectorAll('a:not([hidden])'));
+  links.forEach((link, i) => link.classList.toggle('secondary', i >= 4));
+  el('more').onclick = () => {
+    el('more-links').replaceChildren(...links.slice(4).map(link => link.cloneNode(true)));
+    moreMenu.showModal();
+  };
+}
+
 function navigate() {
-  const route = location.hash.slice(1);
+  moreMenu.close();
+  window.scrollTo(0, 0);
+  const route = location.hash.slice(1) || (admin ? 'overview' : 'today');
+  const dashboard = admin && route === 'overview';
   const planning = route === 'timetable';
-  view = planning ? 'timetable' : personal ? 'reports' : Object.hasOwn(views, route) ? route : 'today';
-  const title = personal && !planning ? 'My attendance' : views[view].title;
+  const academic = route === 'leave' || route === 'eligibility';
+  if (planning || academic || dashboard) view = route;
+  else if (personal) view = 'reports';
+  else view = route !== 'overview' && Object.hasOwn(views, route) ? route : 'today';
+  const title = personal && view === 'reports' ? 'My attendance' : views[view].title;
   const reporting = view === 'reports';
   document.title = title + ' · SmartAttendance';
   el('section-name').textContent = title;
-  el('title').textContent = planning ? 'Weekly timetable' : personal ? profile.name : view === 'students' ? 'Class roster' : courseName();
+  const personalTitles = { leave: 'My requests', eligibility: 'Attendance calculator', reports: profile.name };
+  const fixedTitles = { timetable: 'Weekly timetable', students: 'Class roster' };
+  el('page-head').classList.toggle('class-banner', dashboard);
+  el('class-counts').hidden = el('last-update').hidden = !dashboard;
+  if (dashboard) showClassHeading(profile.cohorts.find(c => c.id === Number(cohort.value)));
+  else el('title').textContent = fixedTitles[view] || (personal ? personalTitles[view] : courseName());
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  el('courses').classList.toggle('class-wide', dashboard || planning || view === 'students');
+  el('dashboard').hidden = el('refresh-overview').hidden = el('open-register').hidden = !dashboard;
   el('analytics').hidden = !reporting;
   el('schedule').hidden = !planning;
-  el('register').hidden = reporting || planning;
+  el('academic').hidden = !academic;
+  el('exam-options').hidden = view !== 'eligibility';
+  el('register').hidden = reporting || planning || academic || dashboard;
   el('day').hidden = view !== 'history';
+  el('import').hidden = !admin || view !== 'students';
   el('add').hidden = !admin || !['students', 'today'].includes(view);
-  el('day').value = el('search').value = status = '';
+  el('day').value = el('search').value = '';
+  status = nextFilter;
+  nextFilter = '';
   page = 0;
   load();
 }
@@ -107,27 +154,47 @@ async function load() {
   el('empty').hidden = false;
   el('empty').textContent = el('report').textContent = 'Loading records…';
   records = [];
+  el('dashboard').replaceChildren();
+  el('last-update').textContent = '';
+  el('class-counts').replaceChildren();
   el('schedule').replaceChildren();
+  el('academic').replaceChildren();
   try {
-    if (view === 'timetable') {
-      const plan = await request('/timetable');
-      if (current === sequence) showPlan(plan, profile, load);
-      return;
-    }
     if (!personal && !subject.value) {
       el('title').textContent = 'No subjects assigned';
-      el('empty').textContent = el('report').textContent = 'Ask an administrator to assign a subject in Timetable, then reload this page.';
+      for (const id of ['empty', 'report', 'academic', 'schedule']) {
+        el(id).textContent = 'Ask an administrator to assign a subject in Timetable, then reload this page.';
+      }
       el('count').textContent = '';
       el('prev').disabled = el('next').disabled = true;
       return;
     }
+    if (view === 'overview') {
+      const data = await request('/admin/overview?cohortId=' + cohort.value);
+      if (current !== sequence) return;
+      setDate(data.date);
+      showDashboard(data, openView);
+      return;
+    }
+    if (view === 'timetable') {
+      const plan = await request('/timetable?cohortId=' + cohort.value);
+      if (current === sequence) showPlan(plan, profile, load);
+      return;
+    }
     const params = new URLSearchParams();
+    if (view === 'students') params.set('cohortId', cohort.value);
     if (!personal && view !== 'students') params.set('subjectId', subject.value);
+    if (view === 'eligibility') {
+      params.set('start', el('exam-from').value);
+      params.set('end', el('exam-to').value);
+    }
     if (view === 'reports') params.set('month', el('month').value);
     const data = await request(views[view].path + (params.size ? '?' + params : ''));
     if (current !== sequence) return;
+    if (view === 'leave') return showLeaves(data, profile, load);
+    if (view === 'eligibility') return showEligibility(data, personal);
     if (view === 'reports') {
-      showReport(data, personal, personal ? profile.name + ' / ' + profile.roll_no : courseName());
+      showReport(data, personal, personal ? profile.name + ' / ' + profile.roll_no : courseName() + ' / ' + cohort.selectedOptions[0].text);
       return;
     }
     register = view === 'today' ? data : null;
@@ -252,6 +319,14 @@ function download() {
   saveFile(file, `${view}-${subject.value}-${el('day').value || el('today').dateTime}.csv`);
 }
 
+el('exam-options').onsubmit = event => { event.preventDefault(); load(); };
+el('exam-options').oninput = () => { el('academic').textContent = 'Select Calculate to update the estimate.'; sequence++; };
+el('exclude').onchange = () => el('exam-options').requestSubmit();
+el('import').onclick = () => importRoster(cohort.value, cohort.selectedOptions[0].text, () => {
+  el('search').value = status = '';
+  page = 0;
+  return load();
+});
 el('refresh').onclick = load;
 el('export').onclick = download;
 el('month').onchange = load;
@@ -296,10 +371,22 @@ el('logout').onclick = async () => {
   }
 };
 
+function openView(route, id, filter = '') {
+  nextFilter = filter;
+  if (id) {
+    subject.value = String(id);
+    sessionStorage.setItem('subject', subject.value);
+    showSubjects();
+  }
+  location.hash = route;
+}
+el('open-register').onclick = () => openView('today');
+el('refresh-overview').onclick = load;
+
 function selectSubject() {
   sessionStorage.setItem('subject', subject.value);
   showSubjects();
-  if (view === 'students' || view === 'timetable') location.hash = 'today';
+  if (['overview', 'students', 'timetable'].includes(view)) location.hash = 'today';
   else navigate();
 }
 subject.onchange = selectSubject;
@@ -317,7 +404,8 @@ el('course-form').onsubmit = async event => {
   if (submit.disabled) return;
   submit.disabled = true;
   try {
-    const result = await request('/subjects', Object.fromEntries(new FormData(form)));
+    const result = await request('/subjects', { ...Object.fromEntries(new FormData(form)), cohortId: cohort.value });
+    profile.subjects.push({ ...result, cohort_id: Number(cohort.value) });
     subject.add(new Option(result.name, result.id));
     subject.value = result.id;
     courseDialog.close();
@@ -335,6 +423,48 @@ function setDate(date) {
   el('today').textContent = formatDate(date, true);
 }
 
+function className(c) {
+  return c.department + ' · Sem ' + c.semester + ' · ' + c.section;
+}
+
+function setCourses() {
+  const choices = profile.subjects.filter(s => s.cohort_id === Number(cohort.value));
+  subject.replaceChildren(...choices.map(row => new Option(row.name, row.id)));
+  const last = sessionStorage.getItem('subject');
+  if (choices.some(row => String(row.id) === last)) subject.value = last;
+  showSubjects();
+}
+
+cohort.onchange = () => {
+  sessionStorage.setItem('cohort', cohort.value);
+  setCourses();
+  navigate();
+};
+
+function editClass(current) {
+  const department = input('text', current?.department || '', 60);
+  const section = input('text', current?.section || '', 20);
+  department.required = section.required = true;
+  const semester = pick(Array.from({ length: 16 }, (_, i) => [i + 1, i + 1]), current?.semester);
+  let saved;
+  edit({
+    title: current ? 'Edit class details' : 'New class',
+    context: current ? 'Renaming this class keeps its roster and records.' : 'Start a separate roster with a General subject.',
+    fields: [field('Department', department), field('Semester', semester), field('Section', section)],
+    submit: current ? 'Save details' : 'Create class',
+    save: async () => {
+      saved = await request('/cohorts', { id: current?.id, department: department.value,
+        semester: Number(semester.value), section: section.value });
+    },
+    reload: () => {
+      sessionStorage.setItem('cohort', String(saved.id));
+      return start();
+    }
+  });
+}
+el('new-class').onclick = () => editClass();
+el('rename-class').onclick = () => editClass(profile.cohorts.find(c => c.id === Number(cohort.value)));
+
 async function start() {
   try {
     profile = await request('/session');
@@ -344,19 +474,26 @@ async function start() {
     el('staff').textContent = name;
     el('initial').textContent = name.slice(0, 1).toUpperCase();
     el('role').textContent = personal ? profile.roll_no : admin ? 'Administrator' : 'Teacher';
-    el('new-subject').hidden = !admin;
+    el('admin-link').hidden = !admin;
+    document.querySelector('.brand').href = admin ? '#overview' : personal ? '#reports' : '#today';
+    el('new-class').hidden = el('rename-class').hidden = el('new-subject').hidden = !admin;
+    cohort.replaceChildren(...profile.cohorts.map(c => new Option(className(c), c.id)));
+    const lastClass = sessionStorage.getItem('cohort');
+    if (profile.cohorts.some(c => String(c.id) === lastClass)) cohort.value = lastClass;
+    cohort.disabled = personal || profile.cohorts.length < 2;
+    el('cohort-picker').hidden = !profile.cohorts.length;
     el('courses').hidden = personal;
     if (personal) {
       const timetableLink = el('navigation').querySelector('a[href="#timetable"]');
-      el('navigation').replaceChildren(node('a', 'My attendance'), timetableLink);
+      el('navigation').replaceChildren(node('a', 'My attendance'), timetableLink,
+        ...el('navigation').querySelectorAll('a[href="#leave"],a[href="#eligibility"]'));
       el('navigation').firstChild.href = '#reports';
       el('navigation').firstChild.prepend(icon('chart'));
     } else {
-      subject.replaceChildren(...profile.subjects.map(row => new Option(row.name, row.id)));
-      const last = sessionStorage.getItem('subject');
-      if (profile.subjects.some(row => String(row.id) === last)) subject.value = last;
-      showSubjects();
+      setCourses();
     }
+    setupNavigation();
+    el('exam-from').max = el('exam-to').max = el('exam-to').value = profile.date;
     setDate(profile.date);
     el('month').max = el('month').value = profile.date.slice(0, 7);
     el('startup').hidden = true;

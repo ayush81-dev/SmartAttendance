@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "SmartAttendance",
+  "short_name": "Attendance",
+  "description": "Manage classroom registers, timetables and attendance reports on this computer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#112d36",
+  "background_color": "#ffffff",
+  "icons": [
+    { "src": "/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

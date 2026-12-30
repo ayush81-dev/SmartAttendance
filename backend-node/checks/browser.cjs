@@ -60,7 +60,7 @@ async function run() {
     const button = name => page.getByRole('button', { name, exact: true });
     async function signIn(role) {
       await page.getByLabel('Username').fill(role);
-      await page.getByLabel('Password').fill(password);
+      await page.getByLabel('Password', {exact:true}).fill(password);
       await button('Sign in').click();
       await button('Sign out').waitFor();
     }
@@ -80,6 +80,8 @@ async function run() {
     assert.equal((await page.request.get(url + '/students')).status(), 401);
     await page.goto(url);
     await signIn('admin');
+    await page.getByRole('heading', { name: 'Today’s classes' }).waitFor();
+    await button('Open register').click();
     await checkPlan(page, url);
     await page.getByText(/Add your first student/).waitFor();
     await button('New subject').click();
@@ -99,6 +101,11 @@ async function run() {
     await button('Sign out').click();
     await signIn('teacher');
     assert.equal(await button('Add student').count(), 0);
+    assert.equal((await page.request.get(url + '/admin/overview?cohortId=1')).status(), 403);
+    assert.equal(await page.getByRole('link',{name:'Overview'}).count(), 0);
+    for (const path of ['/admin/private/recovery', '/admin/private/backup']) {
+      assert.equal((await page.request.post(url + path, { data: {adminPassword:password} })).status(), 403);
+    }
     assert.equal((await page.request.post(url + '/subjects', { data: { name: 'Other' } })).status(), 403);
     for (const path of ['/register?subjectId=2', '/report?subjectId=2&month=2026-12', '/attendance?subjectId=2']) {
       assert.equal((await page.request.get(url + path)).status(), 403);
@@ -167,10 +174,21 @@ async function run() {
     assert.equal((await page.request.post(url + '/corrections', { data: {} })).status(), 403);
     const result = await page.request.get(url + '/report?month=' + schoolClock()().date.slice(0, 7) + '&studentId=2');
     assert.equal((await result.json()).rows.length, 1);
+    const today = schoolClock()().date;
+    await requestLeave(page, today);
+    const leave = {subjectId:1, starts:today, ends:today, reason:'Overlapping dates'};
+    assert.equal((await page.request.post(url + '/leave', {data:leave})).status(), 409);
+    assert.equal((await page.request.post(url + '/leave', {data:{...leave,status:'approved'}})).status(), 403);
     await button('Sign out').click();
     await page.getByLabel('Username').waitFor();
     await seedLayout(db);
     await signIn('admin');
+    await page.locator('.desk-link').first().waitFor();
+    const summary = await (await page.request.get(url + '/admin/overview?cohortId=1')).json();
+    assert.equal(summary.students, 14);
+    assert.equal(summary.courses.find(c => c.id === 1).pending, 1);
+    assert.equal(summary.closed.find(d => d.subjectId === 1).present, 1);
+    assert.equal(summary.closed.find(d => d.subjectId === 1).total, 1);
     await button('Operating Systems').click();
     await page.locator('#rows .past').first().waitFor();
     for (const width of [1366, 390]) {
@@ -181,7 +199,16 @@ async function run() {
     await page.getByRole('link', { name: 'Reports' }).click();
     await page.locator('.breakdown').waitFor();
     await snapshot(page, 'reports');
+    await button('General').click();
+    await approveLeave(page);
+    const exam = await (await page.request.get(url + '/eligibility?subjectId=1&end=' + today)).json();
+    assert.equal(exam.rows[0].excused, 1);
+    assert.equal(exam.rows[0].present, 1);
+    await checkClasses(page, url);
+    await checkBackup(page, url, db, password);
+    await checkRecovery(page, url, browser, password);
     await checkPreview(browser, errors);
+    await checkInstallation(errors);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
@@ -233,6 +260,26 @@ async function checkPreview(browser, errors) {
     return route.fulfill({ contentType: 'text/html', body: html });
   });
   await page.goto('http://preview.test/');
+  await page.locator('.lesson-line').first().waitFor();
+  assert.equal(await page.locator('.lesson-line').count(), 3);
+  await page.locator('#cohort').selectOption('2');
+  await page.getByRole('heading', { name: 'ECE Semester 3 · Section B' }).waitFor();
+  await page.locator('#class-counts').getByText('1 subject', { exact: true }).waitFor();
+  await page.locator('#cohort').selectOption('1');
+  await page.getByRole('heading', { name: 'CSE Semester 5 · Section A' }).waitFor();
+  await page.locator('#refresh-overview').click();
+  await page.locator('#class-counts').getByText('16 students', { exact: true }).waitFor();
+  for (const width of [1366,1024,640,320,375]) {
+    await page.setViewportSize({width,height:900});
+    await snapshot(page, 'dashboard' + width);
+  }
+  await page.getByRole('button',{name:/Database backup/}).click();
+  await page.getByText(/offline sample has no database/).waitFor();
+  await page.getByRole('button',{name:'Done'}).click();
+  await page.locator('.desk-link').filter({ hasText:'Face registration' }).click();
+  await page.getByText('1–1 of 1',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Overview'}).click();
+  await page.locator('.lesson-line').filter({hasText:'Operating Systems'}).click();
   await page.locator('#rows tr').first().waitFor();
   assert.match(await page.locator('#today-slot').innerText(), /B-204/);
   await page.getByText('Close class', { exact: true }).click();
@@ -246,7 +293,19 @@ async function checkPreview(browser, errors) {
   assert.equal((await download).suggestedFilename(), 'attendance-2026-12.pdf');
   await page.setViewportSize({ width: 375, height: 820 });
   await snapshot(page, 'student');
+  const noteWidth = await page.locator('.personal-marks td.low').first().evaluate(td =>
+    td.clientWidth / td.parentElement.clientWidth);
+  assert.ok(noteWidth > 0.95, 'The attendance advice should span the whole mobile row');
+  await page.setViewportSize({ width: 320, height: 760 });
+  await snapshot(page, 'student320');
+  await page.setViewportSize({ width: 375, height: 820 });
+  assert.equal(await page.getByRole('navigation').getByRole('link').count(), 4);
+  await page.getByRole('link', {name:'Timetable'}).click();
+  await page.locator('#schedule').waitFor();
+  await page.getByRole('link', {name:'My attendance'}).click();
+  await page.locator('#report tbody tr').first().waitFor();
   await page.getByText('View as staff').click();
+  await page.getByRole('link', {name:'Daily register'}).click();
   await page.getByText('Reopen class').waitFor();
   await page.locator('#scan').waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: 'Students', exact: true }).click();
@@ -261,7 +320,9 @@ async function checkPreview(browser, errors) {
   await page.getByText('Verified on classroom sheet').waitFor();
   await page.getByRole('button', { name: 'Close editor' }).click();
   await snapshot(page, 'history-mobile');
-  await page.getByRole('link', { name: 'Timetable' }).click();
+  await page.getByRole('button', {name:'More',exact:true}).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Timetable' }).click();
+  assert.equal(await page.locator('#more-menu').isVisible(), false);
   await page.getByRole('button', { name: 'Add class time' }).click();
   await page.getByLabel('Day of week').selectOption('6');
   await page.getByLabel('Room (optional)').fill('Test hall');
@@ -278,6 +339,22 @@ async function checkPreview(browser, errors) {
   await page.getByRole('link', { name: 'My attendance' }).waitFor();
   await page.getByText('s.iyer · Test hall').waitFor();
   assert.equal(await page.locator('#schedule button').count(), 0);
+  await requestLeave(page, '2026-12-01');
+  await page.getByText('View as staff').click();
+  await approveLeave(page);
+  await page.getByText('View as student').click();
+  await page.getByRole('link', {name:'Eligibility'}).click();
+  await page.locator('.exam-table').waitFor();
+  await page.getByText('1 on approved leave').waitFor();
+  await page.locator('#exclude').check();
+  await page.getByText('1 excluded', {exact:true}).waitFor();
+  await page.setViewportSize({width:375,height:840});
+  await snapshot(page, 'eligibility');
+  await page.getByText('View as staff').click();
+  await page.locator('#cohort').selectOption('2');
+  await page.getByRole('link', {name:'Students',exact:true}).click();
+  await page.getByRole('heading', {name:'Class roster'}).waitFor();
+  await importWorkbook(page);
   assert.deepEqual(requests, ['http://preview.test/']);
 }
 
@@ -321,4 +398,180 @@ async function checkCorrections(page, url, db) {
   const [[raw]] = await db.query('SELECT status, face_verified FROM attendance WHERE subject_id=1');
   assert.equal(raw.status, 'present');
   assert.equal(raw.face_verified, 1);
+}
+
+async function importWorkbook(page) {
+  const { ZipReader, ZipWriter, Uint8ArrayReader, Uint8ArrayWriter, TextWriter, TextReader } = require('@zip.js/zip.js/index-native.js');
+  const dialog = page.locator('#import-dialog');
+  await page.getByRole('button', { name: 'Import Excel' }).click();
+  const downloading = page.waitForEvent('download');
+  await dialog.getByText('Download template').click();
+  const bytes = require('node:fs').readFileSync(await (await downloading).path());
+  const reader = new ZipReader(new Uint8ArrayReader(bytes), {useWebWorkers:false});
+  const writer = new ZipWriter(new Uint8ArrayWriter(), {useWebWorkers:false});
+  for (const entry of await reader.getEntries()) {
+    let xml = await entry.getData(new TextWriter());
+    if (entry.filename.endsWith('sheet1.xml')) {
+      xml = xml.replace('</sheetData>', '<row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2" t="inlineStr"><is><t>00123</t></is></c></row></sheetData>');
+    }
+    await writer.add(entry.filename, new TextReader(xml));
+  }
+  await reader.close();
+  await writer.add('xl/sharedStrings.xml', new TextReader('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Ritu Sen</t></si></sst>'));
+  await dialog.locator('input').setInputFiles({ name:'class.xlsx', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(await writer.close()) });
+  await dialog.locator('.import-note:not(:empty)').waitFor();
+  assert.match(await dialog.locator('.import-note').innerText(), /1 ready to import/);
+  await dialog.getByText('00123').waitFor();
+  await dialog.getByRole('button', { name:'Import students' }).click();
+  await page.locator('#rows').getByText('Ritu Sen').waitFor();
+}
+
+async function checkClasses(page, url) {
+  const api = async (path,data) => page.request.post(url + path, { data });
+  await page.getByRole('button', { name:'New class', exact:true }).click();
+  await page.getByLabel('Department').fill('CSE');
+  await page.getByLabel('Semester').selectOption('5');
+  await page.getByLabel('Section', {exact:true}).fill('A');
+  await page.getByRole('button', { name:'Create class' }).click();
+  await page.getByRole('dialog').waitFor({ state:'hidden' });
+  await page.locator('#cohort option:checked[value="2"]').waitFor({state:'attached'});
+  await page.getByRole('link', {name:'Students', exact:true}).click();
+  await page.getByRole('heading', {name:'Class roster'}).waitFor();
+  await importWorkbook(page);
+  const read = async path => (await page.request.get(url + path)).json();
+  const roster = await read('/students?cohortId=2');
+  assert.equal(roster.length, 1);
+  assert.equal(roster[0].roll_no, '00123');
+  const subject = (await read('/session')).subjects.find(s => s.cohort_id === 2);
+  assert.equal((await read('/register?subjectId=' + subject.id)).rows.length, 1);
+  assert.equal((await api('/generate-qr/' + roster[0].id, {subjectId:1})).status(), 404);
+  const duplicate = {cohortId:2, preview:false, rows:[{name:'Other',roll_no:'00124'}, {name:'Existing',roll_no:'T-01'}]};
+  assert.equal((await api('/import-students',duplicate)).status(), 409);
+  assert.equal((await read('/students?cohortId=2')).length, 1);
+  const slot = {action:'save',subjectId:subject.id,weekday_no:3,starts:'09:00',ends:'09:30',room:'Annex'};
+  assert.equal((await api('/timetable',slot)).status(), 409);
+  assert.equal((await api('/timetable',{...slot,room:'C-03'})).status(), 200);
+}
+
+async function requestLeave(page, date) {
+  await page.getByRole('link', { name: 'Leave', exact: true }).click();
+  await page.getByRole('button', { name: 'Request leave' }).click();
+  await page.getByLabel('First day').fill(date);
+  await page.getByLabel('Last day').fill(date);
+  await page.getByLabel('Reason', {exact:true}).fill('College event');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await page.locator('.leave-line').getByText('Pending').waitFor();
+}
+
+async function approveLeave(page) {
+  await page.getByRole('link', { name: 'Leave', exact: true }).click();
+  await page.getByRole('button', { name:'Approve', exact:true }).click();
+  await page.getByRole('button', { name:'Approve request' }).click();
+  await page.locator('.leave-line').getByText('Approved').waitFor();
+}
+
+async function checkBackup(page, url, db, password) {
+  const { snapshot, restore, decode } = require('../backup');
+  const passphrase = randomBytes(20).toString('hex');
+  const endpoint = url + '/admin/private/backup';
+  const denied = await page.request.post(endpoint, {data:{adminPassword:'incorrect-password',passphrase}});
+  assert.equal(denied.status(), 403);
+  await page.getByRole('link', {name:'Overview'}).click();
+  await page.getByRole('button', {name:/Database backup/}).click();
+  await page.getByLabel('Your administrator password').fill(password);
+  await page.getByLabel(/Backup passphrase/).fill(passphrase);
+  await page.getByLabel('Repeat passphrase').fill(passphrase);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', {name:'Download encrypted ZIP'}).click();
+  const data = await decode(require('node:fs').readFileSync(await (await download).path()), passphrase);
+  await page.getByRole('button', {name:'Done'}).click();
+  assert.deepEqual(data.tables, (await snapshot(db)).tables);
+  assert.equal(data.tables.corrections.length, 2);
+  assert.ok(data.tables.leave_requests.length > 0);
+  assert.equal(process.env.CI, 'true');
+  const target = connect({ ...process.env, DB_HOST:'127.0.0.1', DB_PORT:'3307', DB_NAME:'restore_test' });
+  try {
+    await restore(target, data);
+    await checkSchema(target);
+    assert.deepEqual((await snapshot(target)).tables, data.tables);
+    await assert.rejects(restore(target, data), /empty database/);
+  } finally {
+    await target.end();
+  }
+}
+
+async function checkRecovery(page, url, browser, password) {
+  const learner = await browser.newPage();
+  learner.setDefaultTimeout(10000);
+  const username = 'student';
+  assert.equal((await learner.request.post(url + '/login', {data:{username,password}})).status(), 200);
+  const issue = async target => page.request.post(url + '/admin/private/recovery', { data:{username:target,adminPassword:password} });
+  assert.equal((await issue('admin')).status(), 404);
+  await page.getByRole('button', {name:/Account recovery/}).click();
+  await page.getByLabel('Student or teacher username').fill(username);
+  await page.getByLabel('Your administrator password').fill(password);
+  await page.getByRole('button',{name:'Issue one-time code'}).click();
+  await page.locator('#issued-code').waitFor();
+  const code = await page.locator('#issued-code').textContent();
+  assert.equal(code.length, 24);
+  await page.getByRole('button', {name:'Done'}).click();
+  await page.waitForFunction(() => !document.getElementById('issued-code').textContent);
+  await learner.goto(url + '/login.html');
+  await learner.getByText('Forgot password?').click();
+  const updated = randomBytes(20).toString('hex');
+  await learner.getByLabel('One-time code').fill(code);
+  await learner.getByLabel('New password', {exact:true}).fill(updated);
+  await learner.getByLabel('Confirm password').fill(updated);
+  await learner.getByRole('button',{name:'Reset password'}).click();
+  await learner.getByText(/Password updated/).waitFor();
+  assert.equal((await learner.request.get(url + '/session')).status(), 401);
+  assert.equal((await learner.request.post(url + '/recover', {data:{code,password}})).status(), 400);
+  assert.equal((await learner.request.post(url + '/login', {data:{username,password}})).status(), 401);
+  assert.equal((await learner.request.post(url + '/login', {data:{username,password:updated}})).status(), 200);
+  await learner.close();
+}
+
+// Stop only this disposable server so the installed worker experiences a real outage.
+async function checkInstallation(errors) {
+  // Chrome disables installation in the incognito contexts used by the other tests.
+  // An empty directory argument creates an isolated temporary profile.
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chrome', viewport: { width: 375, height: 820 }
+  });
+  const server = createApp({}).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const port = server.address().port;
+  const url = 'http://127.0.0.1:' + port;
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.goto(url + '/login.html');
+    await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
+    await page.reload();
+    assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)));
+    const cdp = await page.context().newCDPSession(page);
+    const manifest = await cdp.send('Page.getAppManifest');
+    assert.deepEqual(manifest.errors.filter(e => e.critical), []);
+    assert.equal(JSON.parse(manifest.data).display, 'standalone');
+    assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
+    await snapshot(page, 'signin-mobile');
+    await new Promise(resolve => server.close(resolve));
+    const response = await page.goto(url + '/');
+    assert.equal(response.status(), 503);
+    assert.equal(response.fromServiceWorker(), true);
+    await page.getByRole('heading', {name:'Register unavailable'}).waitFor();
+    assert.equal(await page.locator('input').count(), 0);
+    assert.deepEqual(await page.evaluate(() => caches.keys()), []);
+    await snapshot(page, 'server-stopped');
+    server.listen(port, '127.0.0.1');
+    await once(server, 'listening');
+    await page.getByRole('link', {name:'Try again'}).click();
+    await page.getByLabel('Username').waitFor();
+    assert.equal(await page.evaluate(async () => (await fetch('/session')).status), 401);
+  } finally {
+    server.close();
+    await context.close();
+  }
 }

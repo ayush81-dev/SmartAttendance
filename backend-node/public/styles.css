@@ -1,8 +1,8 @@
 :root {
-  --ink:#182032; --secondary:#58647a; --muted:#697489;
-  --line:#e4e7ed; --soft:#f6f7fa; --paper:#fff;
-  --accent:#294ecc; --tint:#e9eeff; --teal:#147357; --rust:#a8422b;
-  --rail:238px;
+  --ink:#152d34; --secondary:#4e646b; --muted:#60757b;
+  --line:#dfe8e6; --soft:#f3f7f6; --paper:#fff;
+  --accent:#09685e; --tint:#dff3ec; --teal:#147357; --rust:#a8422b;
+  --rail:246px; --pine:#112d36; --mint:#8be5c8;
   font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
   font-variant-numeric:tabular-nums;
   color:var(--ink);
@@ -25,12 +25,12 @@ button { font-weight:550; justify-content:center; white-space:nowrap }
 button:disabled { opacity:.48; cursor:default }
 button:enabled:hover,select:hover { background:var(--soft); border-color:#afb9ca }
 button.primary { background:var(--accent); color:white; border-color:var(--accent) }
-button.primary:enabled:hover { background:#183da9 }
-:focus-visible { outline:3px solid #8aabfa; outline-offset:2px }
+button.primary:enabled:hover { background:#074f47 }
+:focus-visible { outline:3px solid #38ab96; outline-offset:2px }
 svg { width:17px; height:17px; stroke:currentColor; fill:none; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; flex:none }
 header {
   width:var(--rail); position:fixed; inset:0 auto 0 0; display:flex; flex-direction:column;
-  gap:25px; background:var(--soft); padding:24px 15px 16px;
+  gap:18px; background:var(--soft); padding:24px 15px 16px;
   border-right:1px solid var(--line); overflow:auto;
 }
 .brand { letter-spacing:-.65px; font-size:18px; font-weight:720; gap:8px; padding-left:8px }
@@ -41,8 +41,8 @@ nav a,#course-list button {
   white-space:normal; overflow-wrap:anywhere; border:0; border-radius:6px; background:none;
 }
 nav a:hover,#course-list button:enabled:hover,.account button:enabled:hover,.course-heading button:enabled:hover { background:#e9ecf2 }
-nav a[aria-current] { background:var(--tint); font-weight:650; color:#2546bc }
-#courses { border-top:1px solid var(--line); padding-top:20px }
+nav a[aria-current] { background:var(--tint); font-weight:650; color:var(--accent) }
+#courses { border-top:1px solid var(--line); padding-top:14px }
 .course-heading { font-size:13px; font-weight:550; margin:0 6px 9px 12px; color:var(--muted); justify-content:space-between }
 .course-heading button,.account button { width:29px; height:29px; background:none; border:none; padding:0; flex:none }
 #course-list button { font-size:13px; padding-block:9px }
@@ -52,7 +52,7 @@ nav a[aria-current] { background:var(--tint); font-weight:650; color:#2546bc }
 #course-list button:nth-child(3n+3) svg { color:#986126 }
 .mobile-subject { display:none }
 .account { margin-top:auto; padding:17px 4px 0 7px; border-top:1px solid var(--line); font-size:12px; color:var(--secondary) }
-#initial { width:32px; height:32px; border-radius:50%; flex:none; background:#dce3f8; color:#2240a0; display:grid; place-items:center; font-weight:650 }
+#initial { width:32px; height:32px; border-radius:50%; flex:none; background:var(--tint); color:var(--accent); display:grid; place-items:center; font-weight:650 }
 .account div { min-width:0 }
 .account strong,.account div span { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
 .account strong { font-size:13px; color:var(--ink) }
@@ -78,12 +78,12 @@ h2 { font-size:23px }
 .summary-info { font-size:13px; color:var(--secondary); align-items:baseline }
 #percent { font-size:18px; letter-spacing:-.04em; color:var(--ink); margin-right:3px }
 #strip { display:flex; gap:3px; height:9px; margin-top:10px }
-#strip i { background:#e7ebf2; flex:1; border-radius:2px }
+#strip i { background:var(--line); flex:1; border-radius:2px }
 #strip .filled { background:var(--accent) }
 .toolbar { gap:8px; flex-wrap:wrap; margin:6px 0 16px }
 #filters { gap:5px; flex-wrap:wrap; margin-right:auto }
 #filters button { border:0; color:var(--secondary); padding:0 10px; height:33px; background:none; gap:6px }
-#filters button[aria-pressed=true] { color:var(--ink); background:#eceff5 }
+#filters button[aria-pressed=true] { color:var(--ink); background:var(--tint) }
 #filters button span { font-size:12px; font-weight:500; color:var(--muted) }
 .search { position:relative; flex:0 1 225px; min-width:155px }
 .search input { width:100%; padding-left:34px }
@@ -156,10 +156,10 @@ summary { cursor:pointer; color:var(--accent) }
 /* Sign-in */
 .signin { min-height:100dvh; display:grid; place-items:center; background:var(--soft); padding:24px }
 .signin main { display:grid; grid-template-columns:1fr 1fr; background:white; width:min(900px,100%); padding:0; border-radius:14px; overflow:hidden; border:1px solid var(--line) }
-.identity { color:white; background:#162e78 url('campus.svg') no-repeat right bottom / 110% auto; padding:42px }
+.identity { color:white; background:var(--pine) url('campus.svg') no-repeat right bottom / 110% auto; padding:42px }
 .identity .brand { padding:0; font-size:21px }
 .identity img { filter:brightness(0) invert(1) }
-.identity p { margin:6px 0 0 49px; color:#dce3fc }
+.identity p { margin:6px 0 0 49px; color:#c2e9de }
 #login { padding:62px 44px }
 #login h1 + p { color:var(--secondary); margin:10px 0 28px }
 @media (max-width:1150px) {
@@ -208,9 +208,7 @@ summary { cursor:pointer; color:var(--accent) }
 }
 @media (max-width:540px) {
   .account { gap:6px }
-  nav { justify-content:space-between; gap:0 }
-  nav a { padding:7px 6px; font-size:12px }
-  nav svg,#add svg,#export svg { display:none }
+  #add svg,#export svg { display:none }
   .actions { gap:5px }
   .actions button { padding-inline:6px; font-size:12px; gap:4px }
   .actions svg { width:15px }
@@ -278,13 +276,291 @@ summary { cursor:pointer; color:var(--accent) }
   .slot-actions { justify-content:flex-end; width:100% }
   .slot-actions button { height:30px }
   .assignment { gap:7px; font-size:12px }
-  nav { flex-wrap:nowrap; overflow-x:auto }
-  nav a { white-space:nowrap; flex:none }
-  nav a svg { display:none }
   #register:has(#day:not([hidden])) .person { width:30% }
 }
 @media (max-width:540px) {
-  nav a { font-size:11px; padding-inline:4px }
   .history-date { font-size:11px; text-align:left }
   #register:has(#day:not([hidden])) td { padding-inline:3px }
+}
+
+#cohort-picker { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:3px }
+#cohort-picker button { background:none; padding:0 4px; height:32px; border:none; color:var(--accent); font-size:12px }
+#cohort { width:100%; font-size:12px; padding:0 4px; text-overflow:ellipsis; font-weight:600 }
+#cohort:disabled { opacity:1; color:var(--ink); appearance:none; padding-left:10px }
+@media (max-width:950px) {
+  #cohort-picker { grid-column:1/-1 }
+  #cohort { padding:0 10px }
+}
+
+/* Academic records */
+#exam-options { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; padding-bottom:22px; border-bottom:1px solid var(--line) }
+#exam-options label { margin:0; min-width:0; color:var(--secondary); font-size:12px }
+#exam-options input { height:37px; margin-top:4px; font-size:13px; color:var(--ink) }
+#exam-options button { width:auto; margin:0; height:37px; font-size:13px }
+#threshold { width:90px }
+#exam-options .exclude { display:flex; width:100%; gap:8px; align-items:center; font-weight:500; font-size:13px }
+#exam-options #exclude { margin:0; width:16px; height:16px; accent-color:var(--accent) }
+.exam-summary { padding:20px 0; font-weight:550 }
+.exam-table td:last-child { width:30% }
+#academic .plan-tools { justify-content:flex-start; gap:10px; flex-wrap:wrap }
+#academic .plan-tools p { margin-right:auto }
+.leave-line { display:flex; flex-wrap:wrap; justify-content:space-between; gap:16px; padding:22px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.leave-period,.decision small { display:block; margin:4px 0 9px; font-size:13px; color:var(--secondary) }
+.decision { text-align:right; margin-left:auto }
+.decision .times { margin-top:10px; gap:6px }
+.approved { color:var(--teal) }
+.rejected { color:var(--rust) }
+.pending { color:#805219 }
+#import-dialog { width:min(92%,540px) }
+#import-dialog > button { margin:12px 0 20px }
+#import-dialog label { display:block; font-weight:600 }
+#import-dialog input { display:block; margin:10px 0; padding:7px; width:100%; height:auto; font-weight:400 }
+.import-note { margin:15px 0; font-size:13px }
+.sheet-preview { max-height:32dvh; overflow:auto; margin-bottom:18px }
+.sheet-preview td { height:36px }
+@media (max-width:950px) {
+  nav a { padding:7px 8px; font-size:12px }
+  #cohort-picker { grid-row:2 }
+}
+@media (max-width:540px) {
+  #exam-options { gap:10px }
+  #exam-options label { flex:1 0 43% }
+  #exam-options .exclude { flex-basis:100% }
+  #exam-options button { flex:1 }
+  #threshold { width:100% }
+  #exam-options input { padding:0 6px }
+  .exam-table th:last-child { white-space:normal }
+  .leave-line>div:first-child { width:100% }
+  .decision { display:flex; align-items:center; gap:6px; text-align:left; justify-content:space-between; width:100% }
+  .decision .times { margin:0 }
+}
+
+#forgot { background:transparent; border:none; color:var(--accent); font-size:13px }
+.reset-success { color:var(--teal); font-size:13px; margin-bottom:10px }
+
+/* Admin overview */
+.class-banner {
+  background:#e6f4ee url('quad.svg') no-repeat right bottom / min(46%,480px) auto;
+  border-radius:14px;
+  padding:24px 3.2% 26px;
+  margin-top:26px;
+  color:var(--pine);
+}
+.class-banner .topline {
+  min-height:0; border:0; justify-content:flex-start; gap:14px; color:#385f5c;
+}
+.class-banner #section-name {
+  color:var(--accent); font-size:11px; font-weight:750; letter-spacing:.14em; text-transform:uppercase;
+}
+.class-banner time { border-left:1px solid #a8c9be; padding-left:14px; line-height:1.15 }
+.class-banner .heading {
+  margin:14px 0 0; align-items:flex-start; flex-direction:column; gap:21px; width:56%;
+}
+.class-banner h1 { display:flex; align-items:center; gap:8px 18px; flex-wrap:wrap; line-height:1.06 }
+.class-banner .department { font-size:clamp(38px,3.7vw,52px); letter-spacing:-.052em; font-weight:750 }
+.class-banner .term { font-size:clamp(17px,1.55vw,23px); letter-spacing:-.03em; font-weight:550; line-height:1.25 }
+.class-banner .term::before { content:""; display:inline-block; height:.95em; margin-right:18px; border-left:1px solid #94b4ac; vertical-align:-.1em }
+#class-counts,#class-counts span { display:flex; align-items:center }
+#class-counts { min-height:21px; flex-wrap:wrap; gap:4px 20px; margin-top:12px; color:#33595a }
+#class-counts span { gap:7px; font-size:14px; font-weight:500 }
+#class-counts svg { color:var(--accent) }
+#refresh-overview { width:38px; padding:0; background:transparent; color:var(--accent); border-color:#a7cfc1 }
+#refresh-overview:hover { background:#fff }
+#last-update { font-size:12px; color:#486765; margin-left:3px }
+@media (max-width:1100px) {
+  .class-banner h1 { flex-direction:column; align-items:flex-start; gap:5px }
+  .class-banner .term::before { display:none }
+}
+@media (max-width:760px) {
+  .class-banner { padding:17px 16px; margin-top:14px; border-radius:12px; background-size:45% auto; background-position:right bottom }
+  .class-banner .heading { width:100%; gap:15px; margin-top:12px }
+  .class-banner .course-title { width:56% }
+  .class-banner .department { font-size:34px }
+  .class-banner .term { font-size:15px }
+  .class-banner .topline { font-size:12px; gap:10px }
+  .class-banner time { padding-left:10px }
+  .class-banner .actions button { flex:none }
+  .class-banner #open-register { padding-inline:13px; gap:7px; font-size:13px }
+  .class-banner #refresh-overview { width:44px }
+  .class-banner #last-update { margin-left:2px }
+  #class-counts { gap:5px 11px; margin-top:9px }
+  #class-counts span { font-size:12px; gap:4px }
+  #class-counts svg { width:14px; height:14px }
+}
+@media (max-width:600px) {
+  .class-banner { background-size:min(51%,198px) auto; background-position:right -4vw top 31px }
+  .class-banner #last-update { margin-left:auto }
+  .class-banner .course-title { width:100% }
+  .class-banner .department { max-width:49% }
+  .class-banner .term { width:53%; font-size:14px }
+  .class-banner #class-counts { margin-top:14px }
+}
+@media (max-width:350px) {
+  .class-banner { padding-inline:12px; background-position:right -6vw top 40px }
+  .class-banner .term { font-size:13px; width:57% }
+  .class-banner #open-register { padding-inline:8px; font-size:12px }
+  .class-banner #last-update { font-size:11px }
+}
+
+nav a { padding-block:8px }
+#dashboard h2 { font-size:18px; letter-spacing:-.025em; font-weight:650 }
+.desk-title { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.desk-layout { margin-top:27px; display:grid; grid-template-columns:minmax(0,2fr) minmax(245px,1fr); gap:clamp(18px,3.5vw,54px) }
+.desk-layout > aside { border-left:1px solid var(--line); padding-left:clamp(16px,2.2vw,36px) }
+.desk-layout small,.desk-week p,.quiet { color:var(--secondary); font-size:13px; font-weight:400 }
+.desk-layout small { display:block; margin-top:3px }
+.desk-layout strong { font-weight:600 }
+.desk-title { min-height:27px }
+.desk-title button { border:0; color:var(--accent); padding:0 6px; height:27px }
+.desk-queue h2,.desk-tools h2,.desk-agenda .desk-title { margin-bottom:12px; line-height:27px }
+.quiet { padding:22px 0 }
+.lesson-line,.desk-link {
+  display:grid; width:100%; padding:18px 4px; height:auto; border:0; border-bottom:1px solid var(--line);
+  border-radius:0; text-align:left; white-space:normal; overflow-wrap:anywhere; gap:14px; font-weight:500; font-size:14px
+}
+.lesson-line { grid-template-columns:52px minmax(0,1fr) 72px 75px 16px; min-height:84px }
+.lesson-line > span:first-child { font-weight:600 }
+.lesson-count strong { font-size:13px }
+.lesson-count progress { display:block; width:100%; height:5px; margin-top:7px; border:0; background:var(--line); border-radius:2px; overflow:hidden; accent-color:var(--accent) }
+.lesson-count progress::-webkit-progress-bar { background:var(--line) }
+.lesson-count progress::-webkit-progress-value { background:var(--accent) }
+.lesson-state { justify-self:end; font-size:12px; font-weight:600; color:var(--secondary) }
+.lesson-state.open { color:var(--accent) }
+.lesson-state.closed { color:var(--teal) }
+.lesson-state.review { color:#955314 }
+.lesson-state::before { content:""; display:inline-block; width:6px; height:6px; background:currentColor; margin:0 5px 2px 0; border-radius:50% }
+.desk-link { grid-template-columns:20px minmax(0,1fr) 16px; font-size:13px; padding-block:14px; gap:10px }
+.desk-link svg:first-child { color:var(--accent); width:18px; height:18px }
+.lesson-line svg,.desk-link svg { color:var(--muted) }
+.desk-link small { margin-top:2px; font-size:12px }
+.desk-tools,.desk-week { margin-top:38px }
+.desk-week .desk-title > strong { font-size:22px; letter-spacing:-.03em }
+.week-dates { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; padding:14px 0; text-align:center }
+.week-dates meter { display:block; width:30px; height:86px; margin:5px auto; border-radius:3px }
+.week-dates small,.week-dates span { color:var(--secondary); font-size:12px }
+.week-dates .has-classes small { color:var(--ink); font-weight:600 }
+.week-dates > div:last-child span { color:var(--accent); font-weight:650 }
+#notice p { margin:13px 0; color:var(--secondary); overflow-wrap:anywhere }
+#issued-code { display:block; text-align:center; background:var(--soft); padding:14px 8px; font:600 15px monospace; user-select:all; overflow-wrap:anywhere }
+@media (max-width:1160px) {
+  .lesson-line { grid-template-columns:43px minmax(0,1fr) 60px 62px 14px; gap:8px; font-size:13px }
+}
+@media (max-width:950px) {
+  header { gap:10px }
+  #open-register,#refresh-overview { min-height:44px }
+}
+@media (max-width:800px) {
+  .desk-layout { grid-template-columns:minmax(0,1fr) }
+  .desk-layout > div,.desk-layout > aside { display:contents }
+  .desk-agenda { order:1 }
+  .desk-queue { order:2 }
+  .desk-week { order:3 }
+  .desk-tools { order:4 }
+  .desk-tools,.desk-week { margin-top:6px }
+}
+@media (max-width:540px) {
+  .desk-layout { margin-top:17px; gap:24px }
+  .lesson-line { grid-template-columns:43px minmax(0,1fr) 58px 14px; gap:4px 8px; padding:13px 0; min-height:70px }
+  .lesson-line > span:first-child,.lesson-line > span:nth-child(2),.lesson-line > svg { grid-row:1/3 }
+  .lesson-line > svg { grid-column:4 }
+  .lesson-state { grid-column:3; justify-self:start; font-size:11px }
+  .lesson-line small { font-size:12px }
+  .lesson-count progress { margin-top:3px }
+  .week-dates { gap:3px }
+  .week-dates meter { width:24px }
+}
+
+/* Local application and workspace navigation */
+#more { display:none }
+#install { color:var(--accent); min-height:38px; flex:none }
+#install-help { font-size:13px }
+.identity #install { margin:26px 0 0 48px }
+@media (min-width:951px) {
+  header { background:var(--pine); color:white; border:0; color-scheme:dark }
+  header .brand img { filter:brightness(0) invert(1) }
+  #cohort,#cohort:disabled { background:#1d4049; color:#f4fffc; border-color:#3b5960 }
+  #cohort option { color:white; background:var(--pine) }
+  #cohort-picker button,.course-heading button { color:var(--mint) }
+  nav a,#course-list button,.account,.course-heading { color:#c6d8da }
+  nav a:hover,#course-list button:enabled:hover,.account button:enabled:hover,
+  .course-heading button:enabled:hover,#cohort-picker button:enabled:hover { background:#254952; color:white }
+  nav a[aria-current] { background:#214e50; color:#bcfae3; box-shadow:inset 3px 0 var(--mint) }
+  #courses,.account { border-color:#315059 }
+  #course-list button[aria-pressed=true] { background:#1c3d46; color:white; box-shadow:none }
+  #course-list button svg { color:var(--mint) }
+  #course-list button:nth-child(3n+2) svg { color:#a8bcff }
+  #course-list button:nth-child(3n+3) svg { color:#f6cb8c }
+  .account strong { color:white }
+  header #install { color:#d7f7ec; background:none; border-color:#47656c; margin-top:auto }
+  header #install:not([hidden]) ~ .account { margin-top:0 }
+  header #install:hover { background:#254952 }
+}
+@media (max-width:950px) {
+  header #install,header #install-help { grid-column:1/-1 }
+  #courses.class-wide { display:none }
+}
+@media (max-width:760px) {
+  :root { --dock:calc(64px + env(safe-area-inset-bottom,0px)) }
+  html { scroll-padding-bottom:calc(var(--dock) + 16px) }
+  body:not(.signin) main { padding-bottom:calc(var(--dock) + 24px) }
+  #toast { bottom:calc(var(--dock) + 8px); z-index:5 }
+  header { background:white; padding-block:7px 11px; gap:5px }
+  #cohort,#subject { height:40px; max-width:none; font-size:14px; background:var(--soft); border-color:var(--line) }
+  #cohort-picker button,.course-heading button,.account button { width:40px; height:40px }
+  .account { gap:4px }
+  nav {
+    position:fixed; inset:auto 0 0; z-index:4; display:grid; grid-auto-columns:minmax(0,1fr);
+    grid-auto-flow:column; background:white; border-top:1px solid var(--line);
+    padding:0 2px env(safe-area-inset-bottom,0px); gap:0;
+  }
+  nav .secondary,nav .long-label { display:none }
+  nav a,nav #more {
+    display:flex; flex-direction:column; justify-content:center; gap:5px; height:63px; padding:0;
+    color:var(--secondary); font-weight:550; font-size:11px; line-height:1.15;
+    text-align:center; background:white; border:0; border-radius:0;
+  }
+  nav.personal { grid-template-columns:1.3fr 1fr .75fr 1fr }
+  nav.personal a:first-child { font-size:11px; white-space:nowrap }
+  nav a svg,nav #more svg { width:21px; height:21px }
+  nav a[aria-current],nav:has(.secondary[aria-current]) #more {
+    background:var(--soft); box-shadow:inset 0 3px var(--accent); color:var(--accent); font-weight:650;
+  }
+  #more-menu {
+    margin:auto auto 0; width:100%; max-width:520px; max-height:85dvh; padding:14px 20px calc(22px + env(safe-area-inset-bottom,0px));
+    border-radius:18px 18px 0 0;
+  }
+  #more-menu button { width:42px; height:42px; border:0 }
+  #more-links a { min-height:52px; gap:16px; font-size:16px; border-bottom:1px solid var(--line) }
+  #more-links a[aria-current] { color:var(--accent); font-weight:650 }
+  #more-links svg { color:var(--accent); width:20px; height:20px }
+  .topline { min-height:42px }
+  .heading { margin:18px 0 }
+  .heading .actions:has(button:not([hidden])) { margin-top:4px }
+  .heading button,form button,form input,.report-tools button,.report-tools input { min-height:44px }
+  .signin { padding:16px }
+  #login input { font-size:16px }
+  .identity #install { margin:16px 0 0 }
+  .desk-agenda .desk-title button { height:40px }
+  #dashboard .desk-agenda .desk-title { margin-bottom:0 }
+  .lesson-line,.desk-link { padding-inline:0 }
+  .lesson-line svg,.desk-link svg:last-child { width:14px }
+}
+@media (max-width:540px) {
+  .personal-marks thead { position:absolute; clip-path:inset(50%); height:1px; overflow:hidden }
+  .personal-marks tbody { display:block }
+  .personal-marks tr {
+    display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:4px 14px;
+    padding:16px 0; border-bottom:1px solid var(--line); align-items:baseline;
+  }
+  .breakdown.personal-marks tr td { width:auto; height:auto; border:0; padding:0; font-size:14px }
+  .personal-marks tr td:first-child { font-weight:650 }
+  .personal-marks tr td:nth-child(2),.personal-marks tr td:last-child { color:var(--secondary); font-size:13px }
+  .personal-marks tr td:nth-child(3) { font-weight:650 }
+  .personal-marks tr td:last-child { grid-column:1/-1 }
+  .personal-marks tr td.low { color:var(--rust) }
+  .personal-marks summary { padding:5px 0 }
+  .overview { padding-top:18px }
+  .overview span.low { width:auto; font-size:12px }
+  #report figure { margin-bottom:8px }
+  #report meter { height:76px }
 }

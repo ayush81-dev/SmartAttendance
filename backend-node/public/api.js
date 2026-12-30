@@ -5,8 +5,9 @@ export async function request(path, data) {
       method: data ? 'POST' : 'GET',
       headers: data ? { 'Content-Type': 'application/json' } : {},
       body: JSON.stringify(data),
-      signal: AbortSignal.timeout(22000)
+      signal: AbortSignal.timeout(path === '/admin/private/backup' ? 120000 : 22000)
     });
+    if (response.ok && response.headers.get('content-type')?.startsWith('application/zip')) return response.blob();
     result = await response.json();
   } catch {
     throw new Error('Cannot reach the register. Check the server and retry.');

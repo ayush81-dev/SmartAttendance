@@ -34,6 +34,7 @@ function note(item, personal) {
 
 function tableFor(entries, personal) {
   const table = node('table', '', 'breakdown');
+  if (personal) table.classList.add('personal-marks');
   const head = table.createTHead().insertRow();
   for (const label of [personal ? 'Subject' : 'Student', 'Attended', 'Rate', 'Standing']) head.append(node('th', label));
   const body = table.createTBody();
