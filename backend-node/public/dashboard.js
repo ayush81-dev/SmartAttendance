@@ -2,7 +2,7 @@ import { el, node, icon, formatDate, saveFile } from './ui.js';
 import { edit, input, field, control } from './planning.js';
 import { request } from './api.js';
 
-function notice(title, text, recovery) {
+export function notice(title, text, recovery) {
   const dialog = el('notice');
   const output = el('issued-code');
   el('notice-title').textContent = title;

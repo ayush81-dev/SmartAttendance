@@ -44,7 +44,7 @@ export function edit({ title, context, fields, submit, save, reload }) {
   error.hidden = true;
   button.textContent = submit;
   button.disabled = false;
-  dialog.oncancel = event => { if (button.disabled) event.preventDefault(); };
+  dialog.oncancel = event => { if (el('dismiss-editor').disabled) event.preventDefault(); };
   el('edit-form').onsubmit = async event => {
     event.preventDefault();
     if (button.disabled) return;

@@ -1,3 +1,4 @@
+import { manageStudent, moveStudents } from './students.js';
 import { request } from './api.js';
 import { filterRecords, csv } from './records.mjs';
 import { setupCheckIn } from './check-in.js';
@@ -94,7 +95,7 @@ function navigate() {
   el('exam-options').hidden = view !== 'eligibility';
   el('register').hidden = reporting || planning || academic || dashboard;
   el('day').hidden = view !== 'history';
-  el('import').hidden = !admin || view !== 'students';
+  el('promote').hidden = el('import').hidden = !admin || view !== 'students';
   el('add').hidden = !admin || !['students', 'today'].includes(view);
   el('day').value = el('search').value = '';
   status = nextFilter;
@@ -149,6 +150,7 @@ async function load() {
   el('error').hidden = true;
   for (const id of ['finish', 'scan', 'summary', 'today-slot']) el(id).hidden = true;
   el('refresh').disabled = el('export').disabled = el('pdf').disabled = true;
+  el('promote').disabled = true;
   el('rows').replaceChildren();
   el('filters').replaceChildren();
   el('columns').replaceChildren();
@@ -215,6 +217,7 @@ async function load() {
       setDate(data.date);
       updateSummary();
     }
+    el('promote').disabled = !records.length;
     tableHead();
     for (const label of ['', ...states]) {
       const button = node('button', label || 'All');
@@ -268,6 +271,14 @@ function action(row) {
 function renderRow(row) {
   const tr = node('tr');
   const person = node('td', row.name, 'person');
+  if (admin && view === 'students') {
+    const manage = node('button', row.name, 'profile-link');
+    manage.setAttribute('aria-label', 'Manage ' + row.name + ' ' + row.roll_no);
+    manage.append(icon('right'));
+    manage.onclick = () => manageStudent(row, studentContext());
+    person.replaceChildren(manage);
+    if (row.username && !row.active) person.append(node('span', 'Access suspended', 'suspended'));
+  }
   person.append(node('small', row.roll_no));
   tr.append(person, node('td', row.roll_no, 'roll'));
   for (const past of register?.recent || []) {
@@ -326,6 +337,11 @@ function download() {
 el('exam-options').onsubmit = event => { event.preventDefault(); load(); };
 el('exam-options').oninput = () => { el('academic').textContent = 'Select Calculate to update the estimate.'; sequence++; };
 el('exclude').onchange = () => el('exam-options').requestSubmit();
+function studentContext() {
+  return { source:profile.cohorts.find(c => c.id === Number(cohort.value)), classes:profile.cohorts,
+    caption:className, sample:profile.sample, reload:load };
+}
+el('promote').onclick = () => moveStudents(records, studentContext());
 el('import').onclick = () => importRoster(cohort.value, cohort.selectedOptions[0].text, () => {
   el('search').value = status = '';
   page = 0;

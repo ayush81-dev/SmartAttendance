@@ -396,6 +396,7 @@ async function checkPreview(browser, errors) {
   await page.getByRole('link', {name:'Students',exact:true}).click();
   await page.getByRole('heading', {name:'Class roster'}).waitFor();
   await importWorkbook(page);
+  await checkRosterPreview(page);
   assert.deepEqual(requests, ['http://preview.test/']);
 }
 
@@ -617,4 +618,41 @@ async function checkInstallation(errors) {
     server.close();
     await context.close();
   }
+}
+
+async function checkRosterPreview(page) {
+  const button = name => page.getByRole('button', {name, exact:true});
+  const editor = page.locator('#editor');
+  await page.locator('#cohort').selectOption('1');
+  await button('Manage Neha Joshi CS-207').waitFor();
+  await snapshot(page, 'students-mobile');
+  await button('Manage Neha Joshi CS-207').click();
+  await snapshot(page, 'profile-mobile');
+  await editor.getByLabel('Full name').fill('Neha Rao');
+  await button('Save profile').click();
+  await button('Manage Neha Rao CS-207').click();
+  await button('Create account').click();
+  await editor.getByLabel('Student username').fill('neha.sample');
+  assert.equal(await editor.locator('input[type=password]').count(), 0);
+  await page.locator('#submit-edit').click();
+  await button('Done').click();
+  await button('Manage Neha Rao CS-207').click();
+  await editor.getByText('neha.sample · Active').waitFor();
+  await button('Close editor').click();
+  await button('Promote').click();
+  await editor.getByLabel('Destination class').selectOption('3');
+  await editor.getByLabel(/CS-207/).check();
+  await editor.getByLabel(/I have checked/).check();
+  await snapshot(page,'promotion-mobile');
+  await button('Confirm promotion').click();
+  await button('Done').click();
+  await page.locator('#cohort').selectOption('3');
+  await button('Manage Neha Rao CS-207').click();
+  await button('Transfer student').click();
+  await editor.getByLabel('Destination class').selectOption('2');
+  await editor.getByLabel(/I have checked/).check();
+  await button('Confirm transfer').click();
+  await button('Done').click();
+  await page.locator('#cohort').selectOption('2');
+  await button('Manage Neha Rao CS-207').waitFor();
 }

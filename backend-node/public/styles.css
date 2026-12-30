@@ -619,3 +619,24 @@ nav a { padding-block:8px }
 @media (max-width:360px) {
   #initial { display:none }
 }
+
+/* Student profiles and promotion selection */
+.person .profile-link {
+  height:auto; min-height:34px; padding:0; color:var(--accent); text-align:left; border:0; background:none;
+  justify-content:flex-start; white-space:normal; overflow-wrap:anywhere; font-size:inherit; font-weight:600;
+}
+.profile-link svg { width:13px; height:13px }
+.suspended { display:block; color:var(--rust); font-size:12px }
+.student-actions { display:grid; grid-template-columns:1fr 1fr; gap:5px 9px; margin:18px 0 10px; padding-top:14px; border-top:1px solid var(--line) }
+.student-actions strong,.student-actions p { grid-column:1/-1 }
+.student-actions button { font-size:13px; padding:0 5px; white-space:normal }
+#fields > p { margin:12px 0 }
+.selection-line { display:flex; align-items:center; gap:10px; margin:0; padding:11px 0; cursor:pointer }
+.selection-line span { overflow-wrap:anywhere }
+#fields .selection-line input { margin:0; width:17px; height:17px; min-height:0; flex:none; accent-color:var(--accent) }
+.promotion-list { max-height:29dvh; overflow:auto; margin-bottom:12px; padding:0 12px; background:var(--soft); border-radius:8px }
+.promotion-list .selection-line { font-weight:450; border-bottom:1px solid var(--line) }
+@media (max-width:540px) {
+  .person .profile-link { gap:3px; font-size:13px }
+  #editor { padding:19px }
+}

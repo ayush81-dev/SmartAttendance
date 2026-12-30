@@ -1,6 +1,7 @@
 // Fictional records for the offline preview only. Nothing leaves the page.
 const sampleDate = '2026-12-30';
-const sampleClasses = [{ id: 1, department: 'CSE', semester: 5, section: 'A' }, { id: 2, department: 'ECE', semester: 3, section: 'B' }];
+const sampleClasses = [{ id: 1, department: 'CSE', semester: 5, section: 'A' }, { id: 2, department: 'ECE', semester: 3, section: 'B' },
+  { id: 3, department: 'CSE', semester: 6, section: 'A' }];
 const students = [
   'Aarav Singh', 'Aditi Rao', 'Ananya Patel', 'Dev Kapoor', 'Isha Roy', 'Kabir Shah',
   'Neha Joshi', 'Pranav Iyer', 'Riya Sharma', 'Rohan Das', 'Sara Mehta', 'Vihaan Kumar',
@@ -55,6 +56,8 @@ function samplePlan(body, group = 1) {
 const historyRows = [];
 const closedRosters = new Map();
 const student = students[2];
+student.username = 'ananya';
+student.active = 1;
 let asStudent = false;
 const previewStorage = new Map();
 previewStorage.getItem = previewStorage.get;
@@ -62,6 +65,10 @@ previewStorage.setItem = previewStorage.set;
 
 const navigation = el('navigation').cloneNode(true);
 el('switch').onclick = () => {
+  if (!asStudent && !student.active) {
+    notice('Sample account suspended', 'Resume access for ' + student.name + ' or reload the preview.');
+    return;
+  }
   asStudent = !asStudent;
   el('switch').textContent = asStudent ? 'View as staff' : 'View as student';
   el('navigation').replaceWith(navigation.cloneNode(true));
@@ -70,6 +77,7 @@ el('switch').onclick = () => {
 };
 
 subjects.push({ id: 4, name: 'Digital Electronics', cohort_id: 2, teacher_id: null });
+subjects.push({ id: 5, name: 'General', cohort_id: 3, teacher_id: null });
 for (const [i, name] of ['Zoya Khan','Akhil Das','Harsh Jha','Ira Roy'].entries()) {
   students.push({ id: students.length + 1, cohort_id: 2, name, roll_no: 'EC-' + (101 + i), registered: true });
 }
@@ -94,7 +102,11 @@ function getReport(course, month) {
     (row.date !== sampleDate || closedRosters.has(row.course)))
     .map(row => ({ ...row, id: asStudent ? row.course : row.student }))
     .sort((a, b) => a.date.localeCompare(b.date));
-  return { labels: asStudent ? subjects.filter(s => s.cohort_id === 1) : sampleRoster(course), rows };
+  const prior = new Set(rows.map(row => row.id));
+  const labels = asStudent ? subjects.filter(s => s.cohort_id === student.cohort_id || prior.has(s.id)).map(s =>
+    s.cohort_id === student.cohort_id ? s : { ...s, name:s.name + ' · ' + className(sampleClasses[s.cohort_id - 1]) })
+    : students.filter(s => s.cohort_id === sampleClass(course) || prior.has(s.id));
+  return { labels, rows };
 }
 
 function getRegister(course) {
@@ -119,6 +131,34 @@ async function request(path, body) {
   const params = new URLSearchParams(query);
   const course = Number(body?.subjectId ?? params.get('subjectId'));
   switch (endpoint) {
+    case '/admin/private/student-access': {
+      const person = students.find(p => p.id === body.student.id);
+      const user = body.username.toLowerCase();
+      if (body.action === 'create') {
+        if (!/^[a-z0-9_.-]{3,50}$/.test(user) || students.some(p => p.username === user)) throw new Error('Choose a unique username of 3–50 characters.');
+        person.username = user;
+      }
+      person.active = body.action === 'suspend' ? 0 : 1;
+      return { active:person.active };
+    }
+    case '/admin/students': {
+      const ids = new Set(body.students.map(p => p.id));
+      const people = students.filter(p => ids.has(p.id) && p.cohort_id === body.cohortId);
+      if (people.length !== ids.size) throw new Error('Refresh the roster.');
+      if (body.action === 'edit') {
+        const name = body.name.trim().replace(/\s+/g, ' ');
+        const roll = body.roll_no.trim().toUpperCase();
+        if (!name || !/^[A-Z0-9][A-Z0-9._/-]{0,39}$/.test(roll) ||
+            students.some(p => p !== people[0] && p.roll_no === roll)) throw new Error('Check the name and unique roll number.');
+        Object.assign(people[0], { name, roll_no:roll });
+      } else {
+        const open = historyRows.find(r => ids.has(r.student) && r.date === sampleDate && r.present &&
+          sampleClass(r.course) === body.cohortId && !closedRosters.has(r.course));
+        if (open) throw new Error('Close today’s ' + subjects.find(s => s.id === open.course).name + ' register first.');
+        for (const person of people) person.cohort_id = body.destination;
+      }
+      return { changed:people.length };
+    }
     case '/admin/overview': {
       const group = Number(params.get('cohortId'));
       const roster = students.filter(s => s.cohort_id === group);
@@ -140,8 +180,8 @@ async function request(path, body) {
         missingFaces:roster.filter(s => !s.registered).length, courses, closed };
     }
     case '/session':
-      return asStudent ? { ...student, role: 'student', date: sampleDate, cohorts: [sampleClasses[0]], subjects: subjects.filter(s => s.cohort_id === 1) }
-        : { username: 'A. Mehta', role: 'admin', subjects: [...subjects], cohorts: sampleClasses, date: sampleDate };
+      return asStudent ? { ...student, role: 'student', date: sampleDate, cohorts: [sampleClasses[student.cohort_id-1]], subjects: subjects.filter(s => s.cohort_id === student.cohort_id) }
+        : { sample:true, username: 'A. Mehta', role: 'admin', subjects: [...subjects], cohorts: sampleClasses, date: sampleDate };
     case '/timetable': return samplePlan(body, Number(params.get('cohortId') || 1));
     case '/cohorts': {
       const id = body.id || sampleClasses.length + 1;
@@ -227,7 +267,10 @@ async function request(path, body) {
             historyRows.push({ student: person.id, course, date: sampleDate, present: false, time: null });
           }
         }
-      } else closedRosters.delete(course);
+      } else {
+        if (closedRosters.get(course)?.some(p => p.cohort_id !== sampleClass(course))) throw new Error('Roster changed. Use History for corrections.');
+        closedRosters.delete(course);
+      }
       return;
     case '/subjects': {
       const name = body.name.trim();
