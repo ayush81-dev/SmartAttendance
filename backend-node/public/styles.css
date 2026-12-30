@@ -388,7 +388,7 @@ summary { cursor:pointer; color:var(--accent) }
   #class-counts svg { width:14px; height:14px }
 }
 @media (max-width:600px) {
-  .class-banner { background-size:min(55%,235px) auto; background-position:right -4vw top 39px }
+  .class-banner { background-size:min(51%,198px) auto; background-position:right -4vw top 31px }
   .class-banner #last-update { margin-left:auto }
   .class-banner .course-title { width:100% }
   .class-banner .department { max-width:49% }
