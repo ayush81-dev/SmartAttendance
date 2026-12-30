@@ -1,6 +1,7 @@
 // Called only on the disposable CI database, before the fresh installation test.
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { readdirSync, readFileSync } = require('node:fs');
+const path = require('node:path');
 const { connect, checkSchema } = require('../config/db');
 
 async function run() {
@@ -15,9 +16,15 @@ async function run() {
       FOREIGN KEY (student_id) REFERENCES students(id))`);
     await db.query("INSERT INTO students VALUES (1, 'sample')");
     await db.query("INSERT INTO attendance VALUES (1, '2026-01-01', '08:00:00')");
-    const sql = ['upgrade.sql', 'phase3.sql', 'phase4.sql', 'phase5.sql', 'phase9.sql'].map(file => readFileSync(file, 'utf8')).join('\n').replace(/^--.*$/gm, '');
-    for (const statement of sql.split(';')) {
-      if (statement.trim()) await db.query(statement);
+    const directory = path.join(__dirname, '..', 'migrations');
+    const files = readdirSync(directory).filter(file => file.endsWith('.sql')).sort();
+    for (const [index, file] of files.entries()) {
+      const prefix = String(index + 1).padStart(3, '0') + '_';
+      assert.ok(file.startsWith(prefix), 'Expected ' + prefix + ' at ' + file);
+      const sql = readFileSync(path.join(directory, file), 'utf8').replace(/^--.*$/gm, '');
+      for (const statement of sql.split(';')) {
+        if (statement.trim()) await db.query(statement);
+      }
     }
     await checkSchema(db);
     const [[row]] = await db.query('SELECT subject_id, recorded_by, date FROM attendance');

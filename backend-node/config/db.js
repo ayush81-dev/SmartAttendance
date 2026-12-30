@@ -22,7 +22,7 @@ async function checkSchema(db) {
     WHERE TABLE_SCHEMA = DATABASE() AND NON_UNIQUE = 0 AND SUB_PART IS NULL
     GROUP BY TABLE_NAME, INDEX_NAME`);
   if (indexes.some(row => row.tbl === 'attendance' && row.cols === 'date,student_id')) {
-    throw new Error('The previous daily index still exists. See README upgrade steps.');
+    throw new Error('The previous daily index still exists. See docs/upgrades.md.');
   }
   for (const [table, columns] of [['students', 'roll_no'], ['attendance', 'date,student_id,subject_id'],
     ['accounts', 'username'], ['class_days', 'date,subject_id'], ['class_members', 'class_id,student_id'], ['subjects', 'cohort_id,name'],
@@ -35,7 +35,7 @@ async function checkSchema(db) {
   try {
     await db.query('SELECT active FROM accounts LIMIT 0');
   } catch (err) {
-    if (err.code === 'ER_BAD_FIELD_ERROR') throw new Error('Student access controls require phase9.sql. Follow the README upgrade steps.');
+    if (err.code === 'ER_BAD_FIELD_ERROR') throw new Error('Student access controls require migrations/005_account_status.sql. See docs/upgrades.md.');
     throw err;
   }
 }

@@ -1,4 +1,4 @@
--- Run once after phase4.sql. Existing subjects and students stay together.
+-- Run once after 003_timetable.sql. Existing subjects and students stay together.
 CREATE TABLE cohorts (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   department VARCHAR(60) NOT NULL,

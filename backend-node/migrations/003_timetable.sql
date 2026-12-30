@@ -1,4 +1,4 @@
--- Run once after phase3.sql. Assign teachers from Timetable after upgrading.
+-- Run once after 002_student_access.sql. Assign teachers from Timetable after upgrading.
 ALTER TABLE subjects
   ADD teacher_id INT UNSIGNED NULL,
   ADD FOREIGN KEY (teacher_id) REFERENCES accounts(id);
