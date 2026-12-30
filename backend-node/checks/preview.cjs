@@ -16,21 +16,23 @@ const modules = ['ui.js', 'summary.mjs', 'records.mjs', 'pdf.js', 'reports.js', 
 const source = modules.map(read).join('\n')
   .replace(/^import .*$/gm, '').replace(/^export /gm, '')
   .replace("const { makePdf } = await import('./pdf.js');", '')
-  .replaceAll('icons.svg#', '#')
+  .replaceAll('icons.svg#', '#icon-')
   .replaceAll('sessionStorage.', 'previewStorage.')
   .replace("new BroadcastChannel('register-account')", '{}');
 const script = "'use strict';\n(() => {\n" + source + '\n})();';
 new (require('node:vm').Script)(script);
 const tag = code => '<script>' + code.replace(/<\/script/gi, '<\\/script') + '\n</script>';
 const html = read('index.html')
-  .replaceAll('mark.svg', svg('mark.svg')).replaceAll('icons.svg#', '#')
+  .replaceAll('mark.svg', svg('mark.svg')).replaceAll('icons.svg#', '#icon-')
   .replace('<link rel="stylesheet" href="styles.css">', () => '<style>' + style + '</style>')
   .replace(/<script .*?<\/script>/g, '')
-  .replace('<body>', () => '<body><div hidden>' + read('icons.svg') + '</div>')
+  .replace('<body>', () => '<body><div hidden>' + read('icons.svg').replaceAll('id="', 'id="icon-') + '</div>')
   .replace('<button id="logout"', '<button hidden id="logout"')
   .replace('<main hidden>', '<main hidden><aside class="demo">Offline sample · Changes reset on reload' +
     '<button id="switch">View as student</button></aside>')
   .replace('</body>', () => '<!-- pdf-lib\n' + license + ' -->\n' + tag(pdfLib) + tag(script) + '</body>');
+const ids = [...html.split('<script>')[0].matchAll(/ id="([^"]+)"/g)].map(match => match[1]);
+if (new Set(ids).size !== ids.length) throw new Error('Duplicate preview element IDs');
 const output = path.resolve(__dirname, '../../SmartAttendance-Preview.html');
 fs.writeFileSync(output, html);
 console.log('Offline preview saved to ' + output);

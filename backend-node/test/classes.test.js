@@ -50,3 +50,39 @@ test('75% threshold is exact and a student with no classes is ungraded', async (
   assert.equal(report.days[1].rate, 50);
   assert.equal(report.rate, 66.7);
 });
+
+test('a stale attendance count cannot close the class', async () => {
+  const conn = {
+    beginTransaction() {}, rollback() {}, release() {},
+    execute: async sql => {
+      if (sql.includes('FROM subjects')) return [[{ id: 2 }]];
+      if (sql.includes('FROM class_days')) return [[{ id: 8, closed_by: null }]];
+      if (sql.includes('FROM students')) return [[{ id: 1, present: 1 }, { id: 2, present: 1 }]];
+      assert.fail('Unexpected write before checking the register');
+    }
+  };
+  const body = { subjectId: 2, date: '2026-01-02', closed: true, total: 2, present: 1 };
+  await assert.rejects(setClosed({ getConnection: async () => conn }, 7, body.date, body), { status: 409 });
+});
+
+test('reclosing a class adds only the newly enrolled students to its roster', async () => {
+  const events = [];
+  const conn = {
+    beginTransaction() {}, commit() { events.push('commit'); }, rollback() {}, release() {},
+    execute: async (sql, args) => {
+      if (sql.includes('FROM subjects')) return [[{ id: 2 }]];
+      if (sql.includes('FROM class_days')) return [[{ id: 8, closed_by: null }]];
+      if (sql.includes('FROM students')) return [[{ id: 12, present: 1 }, { id: 15, present: 0 }]];
+      if (sql.includes('FROM class_members')) return [[{ student_id: 12 }]];
+      assert.match(sql, /UPDATE class_days/);
+      events.push(args);
+    },
+    query: async (sql, [rows]) => {
+      assert.match(sql, /INSERT INTO class_members/);
+      events.push(rows);
+    }
+  };
+  const body = { subjectId: 2, date: '2026-01-02', closed: true, total: 2, present: 1 };
+  await setClosed({ getConnection: async () => conn }, 7, body.date, body);
+  assert.deepEqual(events, [[[8, 15]], [7, 8], 'commit']);
+});
