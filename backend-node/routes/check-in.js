@@ -38,13 +38,14 @@ function checkInRoutes({ db, clock, face, passes }) {
     const row = await requireStudent(db, id, pass.subject);
     if (!row.face_encoding) throw new RequestError(409, 'Register the student’s face first.');
     await face.verify(frames, row.face_encoding, actions);
-    // Recheck after inference, which can overlap another scan, expiry or pass replacement.
-    passes.consume(token, pass);
     const { date, time } = clock();
     await withClass(db, pass.subject, date, async (conn, day) => {
       if (day?.closed_by) throw new RequestError(409, 'Class closed. Reopen it before scanning.');
       const [[current]] = await conn.execute('SELECT id FROM students WHERE id=? AND cohort_id=(SELECT cohort_id FROM subjects WHERE id=?)', [id, pass.subject]);
       if (!current) throw new RequestError(409, 'Student moved. Refresh the register.');
+      // The class may have closed during the face check. Revalidate the pass
+      // after waiting for the class lock and consume it just before the write.
+      passes.consume(token, pass);
       try {
         await conn.execute(`
           INSERT INTO attendance (student_id, subject_id, recorded_by, date, time, qr_verified, face_verified, status)

@@ -29,7 +29,7 @@ function post(app, path, body, origin = 'http://localhost', cookie = '') {
   });
 }
 
-function fixture() {
+function fixture(classDays = []) {
   const calls = [];
   const student = { id: 4, name: 'Student A', roll_no: 'A-01', face_encoding: '[0]' };
   const db = {
@@ -41,7 +41,7 @@ function fixture() {
   };
   db.getConnection = async () => ({
     beginTransaction() {}, commit() {}, rollback() {}, release() {},
-    execute: (sql, params) => sql.includes('FROM class_days') ? [[]] : db.execute(sql, params)
+    execute: (sql, params) => sql.includes('FROM class_days') ? [classDays] : db.execute(sql, params)
   });
   const face = {
     async verify(frames, stored, actions) {
@@ -219,6 +219,25 @@ test('a mismatch does not write or burn the pass, success binds the scanned stud
   assert.equal((await mark('match')).status, 200);
   assert.deepEqual(calls.at(-1).params, [4, 3, 5, '2026-12-30', '09:01:34']);
   assert.equal((await mark('match')).status, 400);
+});
+
+test('a closed class rejects the scan without wasting the QR pass', async () => {
+  const day = { id: 8, closed_by: 5 };
+  const { app, passes, calls } = fixture([day]);
+  const { token } = passes.issue(4, 3, 'session');
+  const body = { token, subjectId: 3 };
+  const mark = challengeId => post(app, '/mark-attendance', { ...body, challengeId, frames: ['match'] });
+  const first = await post(app, '/challenge', body);
+  assert.equal((await mark(first.data.id)).status, 409);
+  assert.equal(calls.some(c => c.sql.includes('INSERT INTO attendance')), false);
+
+  day.closed_by = null;
+  assert.equal((await mark(first.data.id)).status, 400);
+  const retry = await post(app, '/challenge', body);
+  assert.equal(retry.status, 200);
+  assert.equal((await mark(retry.data.id)).status, 200);
+  assert.equal((await post(app, '/challenge', body)).status, 400);
+  assert.equal(calls.filter(c => c.sql.includes('INSERT INTO attendance')).length, 1);
 });
 
 test('concurrent scans of the same pass produce a single insert', async () => {
